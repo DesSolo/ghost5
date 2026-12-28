@@ -10,6 +10,10 @@
 #include "../../module/planner.h"
 #include "../../module/stepper.h"
 #include "../../feature/pause.h"
+#include "../../module/printcounter.h"
+#if HAS_FILAMENT_SENSOR
+  #include "../../feature/runout.h"
+#endif
 #include "../../gcode/queue.h"
 #include "../../sd/cardreader.h"
 
@@ -224,9 +228,22 @@ namespace Ghost5 {
     ui.refresh();
   }
 
+  // Only the planner sees the wizard's temporary E coordinate. Drain its
+  // short lookahead before handing E back to G-code or changing stages.
+  static float e_offset;
+  static void drain_feed() {
+    if (!e_offset) return;
+    planner.synchronize();
+    sync_plan_position_e();
+    e_offset = 0;
+  }
+
   static void finish() {
+    drain_feed();
     stage = Off;
-    if (!job() && IsRunning() && thermalManager.degTargetHotend(0) == target)
+    // M23 alone makes IS_SD_PAUSED true. An open file doesn't own the heater.
+    const bool printing = printingIsActive() || print_job_timer.isPaused() || did_pause_print;
+    if (!printing && IsRunning() && thermalManager.degTargetHotend(0) == target)
       thermalManager.setTargetHotend(previous_target, 0);
     if (ui.currentScreen == wizard) ui.goto_previous_screen_no_defer();
   }
@@ -316,7 +333,7 @@ namespace Ghost5 {
   }
 
   // Called from loop(), never from a touch callback or recursively from idle().
-  // Keep each synchronized move short so cancel can take effect between moves.
+  // One executing block plus two available for junction planning.
   void service_filament() {
     if (stage == Off) return;
     const millis_t now = millis();
@@ -327,7 +344,27 @@ namespace Ghost5 {
       return;
     }
     if (stage == Remove || stage == Insert || stage == Purge) return;
-    if (planner.has_blocks_queued() || queue.has_commands_queued()) return;
+    if (queue.has_commands_queued()) {
+      drain_feed();
+      return;
+    }
+    if (e_offset && !planner.has_blocks_queued()) drain_feed();
+    if ((!e_offset && planner.busy()) || planner.movesplanned() >= 3) return;
+    if (remaining <= 0 && total > 0) {
+      if (e_offset) return; // Finish the physical move before showing the next prompt.
+      switch (stage) {
+        case Retract: enter(CoolTip); break;
+        case ShapeTip: enter(Pull, fc_settings[0].unload_length); break;
+        case Pull:
+          stepper.DISABLE_EXTRUDER(0);
+          enter(operation == Unload ? Remove : Insert);
+          break;
+        case Extra: extra_mm += 10; enter(Purge); break;
+        case Feed: enter(Purge); break;
+        default: break;
+      }
+      return;
+    }
     const int actual = thermalManager.wholeDegHotend(0);
     if (actual < _MAX(EXTRUDE_MINTEMP, thermalManager.extrude_min_temp)
         || thermalManager.tooColdToExtrude(0) || ABS(actual - target) > (stage == Heat ? TEMP_WINDOW : 5)) return;
@@ -344,30 +381,32 @@ namespace Ghost5 {
       finish();
       return;
     }
-    const float speed = stage == Retract ? PAUSE_PARK_RETRACT_FEEDRATE
-      : stage == ShapeTip ? FILAMENT_UNLOAD_PURGE_FEEDRATE
-      : stage == Pull ? FILAMENT_CHANGE_UNLOAD_FEEDRATE
-      : stage == Extra ? ADVANCED_PAUSE_PURGE_FEEDRATE
-      : remaining <= FILAMENT_CHANGE_SLOW_LOAD_LENGTH || total - remaining < FILAMENT_CHANGE_SLOW_LOAD_LENGTH
-        ? FILAMENT_CHANGE_SLOW_LOAD_FEEDRATE : FILAMENT_CHANGE_FAST_LOAD_FEEDRATE;
-    const float amount = _MIN(remaining, speed * 0.75f);
-    const float saved_e = current_position.e;
-    unscaled_e_move(stage == Pull || stage == Retract ? -amount : amount, speed);
-    current_position.e = saved_e;
-    sync_plan_position_e();
-    remaining -= amount;
-    if (remaining > 0) return;
-    switch (stage) {
-      case Retract: enter(CoolTip); break;
-      case ShapeTip: enter(Pull, fc_settings[0].unload_length); break;
-      case Pull:
-        stepper.DISABLE_EXTRUDER(0);
-        enter(operation == Unload ? Remove : Insert);
-        break;
-      case Extra: extra_mm += 10; enter(Purge); break;
-      case Feed: enter(Purge); break;
-      default: break;
+    float span = remaining;
+    float speed = stage == Retract ? PAUSE_PARK_RETRACT_FEEDRATE
+                : stage == ShapeTip ? FILAMENT_UNLOAD_PURGE_FEEDRATE
+                : stage == Pull ? FILAMENT_CHANGE_UNLOAD_FEEDRATE
+                : ADVANCED_PAUSE_PURGE_FEEDRATE;
+    if (stage == Feed) {
+      const float slow = FILAMENT_CHANGE_SLOW_LOAD_LENGTH;
+      const float fed = total - remaining;
+      speed = FILAMENT_CHANGE_SLOW_LOAD_FEEDRATE;
+      if (fed < slow) span = _MIN(remaining, slow - fed);
+      else if (remaining > slow) {
+        span = remaining - slow;
+        speed = FILAMENT_CHANGE_FAST_LOAD_FEEDRATE;
+      }
     }
+    const float amount = _MIN(span, speed * 0.25f);
+    const float delta = (stage == Pull || stage == Retract ? -amount : amount) / planner.e_factor[0];
+    xyze_pos_t destination = current_position;
+    destination.e += e_offset + delta;
+    TERN_(HAS_FILAMENT_SENSOR, runout.reset());
+    if (!planner.buffer_line(destination, speed)) {
+      finish();
+      return;
+    }
+    e_offset += delta;
+    remaining -= amount;
   }
 }
 #endif

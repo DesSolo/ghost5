@@ -14,3 +14,8 @@
     void service_filament();
   }
 #endif
+
+#if ALL(HAS_MARLINUI_MENU, LCD_BED_TRAMMING, HAS_UI_480x320, TOUCH_SCREEN, BED_TRAMMING_INCLUDE_CENTER) && DISABLED(BED_TRAMMING_USE_PROBE)
+  #define TOUCH_TRAMMING
+  namespace Ghost5 { void service_tramming(); }
+#endif

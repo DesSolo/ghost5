@@ -29,8 +29,10 @@
 #if BOTH(HAS_MARLINUI_MENU, LCD_BED_TRAMMING)
 
 #include "menu_item.h"
-#if ALL(HAS_UI_480x320, TOUCH_SCREEN, BED_TRAMMING_INCLUDE_CENTER) && DISABLED(BED_TRAMMING_USE_PROBE)
-  #define TOUCH_TRAMMING
+#include "../tft/ghost5_controls.h"
+#ifdef TOUCH_TRAMMING
+  #include "../../MarlinCore.h"
+  #include "../../sd/cardreader.h"
   #include "../tft/ghost5_ui.h"
 #endif
 #include "../../module/motion.h"
@@ -323,9 +325,40 @@ static void _lcd_level_bed_corners_get_next_position() {
   #if ENABLED(TOUCH_TRAMMING)
     static_assert(!level_corners_3_points, "Touch tramming requires four corners");
     static int8_t selected_point;
+    static bool tramming_active, finish_requested;
+    static void tramming_screen();
+    static void _lcd_level_bed_corners_homing();
+
+    static bool job_requested() {
+      return printingIsActive() || printingIsPaused() || IS_SD_FILE_OPEN();
+    }
+
+    static void leave_tramming(const bool interrupted) {
+      tramming_active = false;
+      touch.clear();
+      // Finish the old manual move and lift before the next queued command.
+      planner.synchronize();
+      if (IsRunning() && all_axes_trusted() && current_position.z < BED_TRAMMING_Z_HOP) {
+        line_to_z(BED_TRAMMING_Z_HOP);
+        planner.synchronize();
+      }
+      TERN_(HAS_LEVELING, set_bed_leveling_enabled(leveling_was_active));
+      if (interrupted || job_requested()) ui.return_to_status();
+      else ui.goto_previous_screen_no_defer();
+    }
+
+    void Ghost5::service_tramming() {
+      if (!tramming_active) return;
+      if (job_requested() || (ui.currentScreen != tramming_screen
+          && ui.currentScreen != _lcd_level_bed_corners_homing))
+        leave_tramming(true);
+      else if (finish_requested)
+        leave_tramming(false);
+    }
 
     static void select_point(const int8_t point) {
-      if (planner.has_blocks_queued() || !all_axes_trusted()) return;
+      if (!tramming_active || finish_requested || job_requested() || queue.has_commands_queued()
+          || planner.busy() || !all_axes_trusted()) return;
       selected_point = point;
       bed_corner = point;
       _lcd_goto_next_corner();
@@ -333,10 +366,7 @@ static void _lcd_level_bed_corners_get_next_position() {
     }
 
     static void finish_tramming() {
-      if (planner.has_blocks_queued()) return;
-      if (all_axes_trusted()) line_to_z(BED_TRAMMING_Z_HOP);
-      TERN_(HAS_LEVELING, set_bed_leveling_enabled(leveling_was_active));
-      ui.goto_previous_screen_no_defer();
+      if (tramming_active && !planner.busy()) finish_requested = true;
     }
 
     static void tramming_screen() {
@@ -396,6 +426,14 @@ static void _lcd_level_bed_corners_homing() {
 }
 
 void _lcd_level_bed_corners() {
+  #ifdef TOUCH_TRAMMING
+    if (job_requested() || queue.has_commands_queued() || planner.busy()) {
+      ui.goto_previous_screen_no_defer();
+      return;
+    }
+    finish_requested = false;
+    tramming_active = true;
+  #endif
   ui.defer_status_screen();
   if (!all_axes_trusted()) {
     set_all_unhomed();
