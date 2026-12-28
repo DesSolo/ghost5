@@ -12,7 +12,11 @@ uint8_t mks_out_buffer[MKS_OUT_BUFF_SIZE];
 volatile uint8_t esp_packet[MKS_TOTAL_PACKET_SIZE];
 
 
+static bool wifi_connected;
+bool mks_wifi_connected() { return wifi_connected; }
+
 void mks_wifi_init(void){
+	wifi_connected = false;
 
 	SERIAL_ECHO_MSG("Init MKS WIFI");	
     DEBUG("Init MKS WIFI");
@@ -251,7 +255,9 @@ void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet){
 	switch(packet->type){
 		case ESP_TYPE_NET:
 			memset(str,0,100);
-			if(packet->data[6] == ESP_NET_WIFI_CONNECTED){
+			if (packet->dataLen < 7) break;
+			wifi_connected = packet->data[6] == ESP_NET_WIFI_CONNECTED;
+			if (wifi_connected && packet->dataLen >= 9){
 				if(show_ip_once==0){
 					show_ip_once=1;
 					sprintf(str,"IP %d.%d.%d.%d",packet->data[0],packet->data[1],packet->data[2],packet->data[3]);

@@ -468,6 +468,22 @@ void menu_advanced_settings();
 
 #endif // CUSTOM_MENU_CONFIG
 
+void confirm_settings_reset() {
+  MenuItem_confirm::select_screen(
+    GET_TEXT_F(MSG_YES), GET_TEXT_F(MSG_NO),
+    []{
+      ui.goto_previous_screen_no_defer();
+      if (!printer_busy() && !printingIsPaused()) ui.reset_settings();
+    },
+    ui.goto_previous_screen_no_defer,
+    #if BOTH(HAS_UI_480x320, TOUCH_SCREEN)
+      F("Сбросить настройки?"), "Изменения будут потеряны"
+    #else
+      GET_TEXT_F(MSG_RESTORE_DEFAULTS), (const char *)nullptr, F("?")
+    #endif
+  );
+}
+
 void menu_configuration() {
   const bool busy = printer_busy();
 
@@ -585,7 +601,7 @@ void menu_configuration() {
     if (!busy) ACTION_ITEM(MSG_LOAD_EEPROM, ui.load_settings);
   #endif
 
-  if (!busy) ACTION_ITEM(MSG_RESTORE_DEFAULTS, ui.reset_settings);
+  if (!busy) SUBMENU(MSG_RESTORE_DEFAULTS, confirm_settings_reset);
 
   END_MENU();
 }

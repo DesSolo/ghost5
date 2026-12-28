@@ -29,6 +29,10 @@
 #if BOTH(HAS_MARLINUI_MENU, LCD_BED_TRAMMING)
 
 #include "menu_item.h"
+#if ALL(HAS_UI_480x320, TOUCH_SCREEN, BED_TRAMMING_INCLUDE_CENTER) && DISABLED(BED_TRAMMING_USE_PROBE)
+  #define TOUCH_TRAMMING
+  #include "../tft/ghost5_ui.h"
+#endif
 #include "../../module/motion.h"
 #include "../../module/planner.h"
 
@@ -316,6 +320,48 @@ static void _lcd_level_bed_corners_get_next_position() {
     if (++bed_corner >= available_points) bed_corner = 0;
   }
 
+  #if ENABLED(TOUCH_TRAMMING)
+    static_assert(!level_corners_3_points, "Touch tramming requires four corners");
+    static int8_t selected_point;
+
+    static void select_point(const int8_t point) {
+      if (planner.has_blocks_queued() || !all_axes_trusted()) return;
+      selected_point = point;
+      bed_corner = point;
+      _lcd_goto_next_corner();
+      ui.refresh();
+    }
+
+    static void finish_tramming() {
+      if (planner.has_blocks_queued()) return;
+      if (all_axes_trusted()) line_to_z(BED_TRAMMING_Z_HOP);
+      TERN_(HAS_LEVELING, set_bed_leveling_enabled(leveling_was_active));
+      ui.goto_previous_screen_no_defer();
+    }
+
+    static void tramming_screen() {
+      if (!ui.should_draw()) return;
+      touch.clear();
+      using Ghost5::Style;
+      auto point = [](int x, int y, const char *label, int index, screenFunc_t action) {
+        Ghost5::button(x, y, 150, 60, label, action, selected_point == index ? Style::Selected : Style::Normal);
+      };
+      for (int i = 0; i < 4; ++i) {
+        const bool left = lco[i] == LF || lco[i] == LB;
+        const bool front = lco[i] == LF || lco[i] == RF;
+        static const screenFunc_t actions[] = {
+          []{ select_point(0); }, []{ select_point(1); },
+          []{ select_point(2); }, []{ select_point(3); }
+        };
+        const char *label = front ? (left ? "Пер. лев." : "Пер. прав.")
+                                  : (left ? "Зад. лев." : "Зад. прав.");
+        point(left ? 8 : 322, front ? 174 : 10, label, i, actions[i]);
+      }
+      point(165, 92, "Центр", center_index, []{ select_point(center_index); });
+      Ghost5::button(165, 250, 150, 60, "Готово", finish_tramming, Style::Confirm);
+    }
+  #endif
+
 #endif // !BED_TRAMMING_USE_PROBE
 
 static void _lcd_level_bed_corners_homing() {
@@ -326,6 +372,9 @@ static void _lcd_level_bed_corners_homing() {
     if (corner_probing_done) ui.goto_previous_screen_no_defer();
     TERN_(HAS_LEVELING, set_bed_leveling_enabled(leveling_was_active));
     endstops.enable_z_probe(false);
+  #elif ENABLED(TOUCH_TRAMMING)
+    selected_point = -1;
+    ui.goto_screen(tramming_screen);
   #else
     bed_corner = 0;
     ui.goto_screen([]{

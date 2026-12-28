@@ -42,6 +42,7 @@ typedef struct
 #define NOP	__asm volatile ("nop")
 
 
+bool mks_wifi_connected();
 void mks_wifi_init(void);
 
 void mks_wifi_set_param(void);

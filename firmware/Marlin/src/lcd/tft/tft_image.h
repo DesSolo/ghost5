@@ -102,6 +102,9 @@ enum MarlinImage : uint8_t {
   imgBtn39Rounded,
   imgLampOff,
   imgLampOn,
+  #define GHOST_IMAGE(name, w, h, ...) imgGhost##name,
+  #include "ghost5_assets.inc"
+  #undef GHOST_IMAGE
   imgCount,
   noImage = imgCount,
   imgPageUp = imgLeft,

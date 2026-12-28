@@ -59,6 +59,7 @@
 #include "sd/cardreader.h"
 
 #include "lcd/marlinui.h"
+#include "lcd/tft/ghost5_controls.h"
 #if HAS_TOUCH_BUTTONS
   #include "lcd/touch/touch_buttons.h"
 #endif
@@ -1681,6 +1682,9 @@ void loop() {
       if (marlin_state == MF_SD_COMPLETE) finishSDPrinting();
     #endif
 
+    #ifdef GHOST5_CONTROLS
+      Ghost5::service_filament();
+    #endif
     queue.advance();
 
     #if EITHER(POWER_OFF_TIMER, POWER_OFF_WAIT_FOR_COOLDOWN)

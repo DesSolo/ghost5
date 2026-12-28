@@ -1,0 +1,177 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ghost 5</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif}main{max-width:480px;margin:auto;container-type:inline-size}section{background:#101820;color:#f6fafc;padding:0 2.5cqw 2.5cqw;box-sizing:border-box;height:66.667cqw;font-size:3.75cqw}header,footer,button{display:flex;align-items:center;justify-content:center;gap:2cqw}header,footer{justify-content:space-between;height:11cqw}button{font:inherit;font-weight:600;background:#223340;color:inherit;border:0;border-radius:1.6cqw;cursor:pointer;padding:0 2cqw}button:active,.on{background:#61e0ca;color:#102129}svg{width:7cqw;height:7cqw;color:#65dfce}.on svg{color:inherit}article{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;height:42cqw;gap:1.6cqw}article button{flex-direction:column;gap:1.3cqw}small,footer{font-size:3.3cqw;color:#b8cbd7}small{color:#65dfce}footer button,header button{height:9cqw}footer svg,header svg{width:5cqw;height:5cqw}span{display:flex;align-items:center;gap:1cqw}.bed{background:linear-gradient(#324756 1px,transparent 1px),linear-gradient(90deg,#324756 1px,transparent 1px),#182630;background-size:5cqw 5cqw;position:relative;display:block;box-shadow:inset 0 0 0 1px #597586}.bed button{position:absolute;width:18%;height:34%;border:1px solid #65dfce;font-size:5cqw}.list{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr)}.list button{font-size:3.45cqw}.detail{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}.detail button{padding:3cqw}.danger{color:#ffac91}nav{text-align:center;margin:12px auto;font:14px Arial;color:var(--foreground,#80919e)}
+
+.dash{display:flex;flex-direction:column;gap:1.6cqw;height:53cqw}.dash>div,nav{display:flex;gap:1.6cqw}.dash button,nav button{flex:1}.dash button{font-weight:500}.dash strong{font-size:6cqw}.dash em{font-size:3.2cqw;color:#b8cbd7;font-style:normal}.heat{height:20cqw}.heat button{flex-direction:column;gap:0;align-items:start;padding-left:4cqw}.heat svg{width:5cqw;height:5cqw}.coords{height:10cqw}.coords button{flex-direction:row;justify-content:space-around}.actions{flex:1}.actions button{font-weight:bold}.actions svg{width:6cqw;height:6cqw}.job{align-items:center;justify-content:space-between}.job strong{color:#65dfce}.track{background:#324756;height:1.6cqw;border-radius:1cqw}.track i{width:64%;background:#65dfce;border-radius:inherit}.times{justify-content:space-between;color:#b8cbd7;font-size:3.25cqw}.meters{height:14cqw}.meters button{flex-direction:column;gap:1cqw;font-size:3.6cqw;font-weight:bold;padding:0}.meters em{font-size:3cqw}.dash .stop{color:#ff998b;background:#442a30}nav button{height:38px;background:#283744;color:white;font-size:15px;border-radius:8px}nav{margin:8px 0 12px}.edit{align-items:center;justify-content:center}.edit button{height:12cqw;max-width:16cqw;font-size:6cqw}header small{display:flex;align-items:center;gap:2cqw}header svg{width:4.5cqw;height:4.5cqw}
+.tiles{height:53.125cqw;gap:1.875cqw}.tiles+footer{display:none}header:has(+.tiles) button{padding:0;background:transparent}header:has(+.tiles) button:last-child{color:#61e0ca;font-size:3.33cqw}header:has(+.tiles) button:first-child{gap:1.25cqw}.tiles button{gap:1.6cqw}header:has(+.tiles) button:active{color:#61e0ca}#modes{display:none}.tiles+footer{display:none}.list,.detail{height:53.125cqw}footer:empty{display:none}#demo{display:flex;gap:6px;margin:0 0 10px}#demo button{font-size:clamp(12px,3.3cqw,16px);height:40px;padding:0 4px}
+.panel{gap:1.75cqw}.panel button{font-weight:600}.panel .profiles,.panel .operations{flex:1}
+.panel .profiles button,.operations button{flex-direction:column;gap:1cqw}
+.panel .on em{color:#19393a}.panel .bottom,.panel .steps{height:12cqw}
+.panel .bottom button{flex-direction:row}.bottom svg,.summary svg{width:5cqw;height:5cqw}
+.panel .number{align-items:center;justify-content:space-between;flex:1}.number button{max-width:19cqw;height:18cqw;font-size:8cqw}
+.number strong{font-size:9cqw}.steps{align-items:stretch}.steps em{align-self:center;padding:0 1cqw}
+.summary{align-items:center;justify-content:space-between;height:12cqw;padding:0 3cqw;background:#1a2934;border-radius:1.6cqw}
+.summary strong{font-size:4.7cqw}.operations span{font-size:8cqw}.operations .on span{color:#102129}.operations span{color:#61e0ca}
+.prompt{flex:1;align-items:center;justify-content:center;flex-direction:column;font-size:4.8cqw}.panel .track{margin:0 0 1cqw}.panel .heat button{font-weight:500}.panel .profiles button{padding:0 1cqw}
+</style>
+<main><nav id="demo"></nav><nav id="modes"></nav><section><header></header><article></article><footer></footer></section><nav style="justify-content:center">Симуляция · Принтер не подключён</nav></main>
+<script>
+const paths=['M5 8V3h14v5M5 17H2V9h20v8h-3M5 14h14v7H5zM18 11h1','M5 21c-6-9 6-9 0-18M12 21c-6-9 6-9 0-18M19 21c-6-9 6-9 0-18','M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3','M21 11a9 9 0 1 1-9-9 9 9 0 0 1 9 9v10M15 11a3 3 0 1 1-6 0 3 3 0 1 1 6 0','M2 16h20M6 19v2m12-2v2M8 3h8v6l-4 4-4-4zM8 6h8','M3 5h4m4 0h10M7 3h4v4H7zM3 12h10m4 0h4M13 10h4v4h-4zM3 19h4m4 0h10M7 17h4v4H7z','M15 5l-7 7 7 7','M9 3h6v9a5 5 0 1 1-6 0zM12 9v8','M2 17h20M5 13q4-3 0-7m7 7q4-3 0-7m7 7q4-3 0-7']
+const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>'
+let soundOn=true
+const pages={'Экран и звук':['Звук включён','Калибровка сенсора'],'Параметры осей':['Макс. скорость','Ускорение','Шаги на мм','Рывок','Input Shaping'],'Ещё':['О принтере','Настройки','Филамент','Движение'],'Ghost 5':['Печать','Нагрев','Движение','Филамент','Калибровка','Настройки'],'Калибровка':['Выравнивание стола','Сетка стола'],'Настройки':['Экран и звук','Параметры осей','Расширенные','О принтере','Сохранить','Сброс настроек'],'Нагрев':['PETG · 235 / 80 °C','PLA','Вручную','Охладить'],'Движение':['Парковка XYZ','Перемещение осей','Отключить моторы'],'Филамент':['Загрузить','Выгрузить','Заменить'],'Печать':['Куб.gcode','Корпус.gcode']}
+const h=document.querySelector('header'),a=document.querySelector('article'),f=document.querySelector('footer'),stack=['Ghost 5']
+function btn(el,label,fn,c=''){let b=document.createElement('button');b.innerHTML=label;b.onclick=fn;b.className=c;el.append(b);return b}
+function back(){stack.pop();draw()}
+function menu(){let p=stack.at(-1),home=p==='Ghost 5';h.innerHTML='';if(home){btn(h,icon(6)+' GHOST 5',back);btn(h,'Ещё',()=>openPage('Ещё'))}else{btn(h,icon(6)+' Назад',back);h.insertAdjacentHTML('beforeend','<b>'+p+'</b>')}
+a.innerHTML='';a.className=home?'tiles':'list';f.innerHTML=''
+if(p==='Нагрев')return heating()
+if(p==='Филамент')return filament()
+if(p.endsWith('.gcode')){a.className='detail';a.innerHTML='Начать печать в макете?';btn(a,'Начать',()=>mode(true),'on');btn(a,'Отмена',back)}else if(pages[p])pages[p].forEach((v,i)=>{
+  const toggle=p==='Экран и звук' && i===0
+  const label=toggle?(soundOn?'Звук включён':'Звук выключен'):v
+  const item=btn(a,(home?icon(i):'')+label,()=>{
+    if(toggle){soundOn=!soundOn;draw()}
+    else openPage(v)
+  },home&&i===0?'on':v==='Сброс настроек'?'danger':'')
+  if(toggle&&soundOn)item.style.color='#61e0ca'
+  if(p==='Экран и звук'||p==='Калибровка'||v==='Input Shaping')item.style.gridColumn='1 / -1'
+})
+else if(p==='Выравнивание стола'){a.className='bed';f.innerHTML='<span>Выберите точку · Z 0,10 мм</span>';btn(f,'Готово',back,'on');['↖','↗','↙','↘','◎'].forEach((v,i)=>{let b=btn(a,v,()=>{a.querySelectorAll('button').forEach(x=>x.className='');b.className='on';f.firstChild.textContent=['Задний левый','Задний правый','Передний левый','Передний правый','Центр'][i]+' · Z 0,10 мм'});b.style.left=[3,79,3,79,41][i]+'%';b.style.top=[5,5,61,61,33][i]+'%'})}
+else{a.className='detail';a.innerHTML=p==='Сброс настроек'?'Вернуть заводские настройки?<br>Несохранённые изменения пропадут.':p==='О принтере'?'Flying Bear Ghost 5<br>Marlin 2.1.2.1 · 250 × 210 × 200 мм':'Эскиз раздела<br>Команды на принтер не отправляются';btn(a,p==='Сброс настроек'?'Отмена':'Вернуться',back,'on');if(p==='Сброс настроек')btn(a,'Сбросить',back,'danger')}}let printing=false,paused=false,values=[0,0,100,35],labels=['Сопло','Стол','Скорость','Обдув']
+paths.push('M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z')
+function openPage(p){stack.push(p);draw()}
+function mode(b){printing=b;paused=false;values=b?[235,80,100,35]:[0,0,100,35];stack.splice(0,stack.length,'home');draw()}
+function row(c,html=''){let d=document.createElement('div');d.className=c;d.innerHTML=html;a.append(d);return d}
+const profiles={PLA:[200,60],PETG:[235,80],ABS:[250,100]}
+let material='PETG', current=[24,23], timer
+function panel(title,exit=back){
+ clearTimeout(timer)
+ h.innerHTML=a.innerHTML=f.innerHTML=''
+ a.className='dash panel';a.style.justifyContent=''
+ if(exit)btn(h,icon(6)+' Назад',exit)
+ h.insertAdjacentHTML('beforeend','<b>'+title+'</b>')
+}
+function edit(i,source=values,done=draw){
+ let n=source[i],step=5,unit=i<2?' °C':' %'
+ panel(labels[i],null)
+ h.insertAdjacentHTML('beforeend','<small>Было '+n+unit+'</small>')
+ const r=row('number')
+ function change(sign){n=Math.min([250,100,200,100][i],Math.max(0,n+sign*step));r.querySelector('strong').textContent=n+unit}
+ btn(r,'−',()=>change(-1));r.insertAdjacentHTML('beforeend','<strong>'+n+unit+'</strong>');btn(r,'+',()=>change(1))
+ const s=row('steps','<em>Шаг</em>')
+ for(const v of [1,5,10])btn(s,v+unit,()=>{step=v;[...s.children].forEach(b=>b.className='');s.children[[1,5,10].indexOf(v)+1].className='on'},v===step?'on':'')
+ const d=row('bottom');btn(d,'Отмена',done);btn(d,'Применить',()=>{source[i]=n;done()},'on')
+}
+function materials(parent,active,choose,details){
+ for(const [name,pair] of Object.entries(profiles))
+  btn(parent,name+(details?'<em>'+pair.join(' / ')+' °C</em>':''),()=>choose(name),name===active?'on':'')
+}
+function heating(){
+ panel('Нагрев')
+ const r=row('heat')
+ for(let i=0;i<2;i++)btn(r,'<span>'+icon(7+i)+labels[i]+'</span><span><strong></strong><em></em></span>',()=>edit(i))
+ const active=Object.keys(profiles).find(k=>profiles[k].every((v,i)=>v===values[i]))
+ materials(row('profiles'),active,k=>{material=k;values.splice(0,2,...profiles[k]);heating()},true)
+ const d=row('bottom')
+ btn(d,'Охладить',()=>{values[0]=values[1]=0;heating()})
+ btn(d,icon(5)+' Профили',profileEditor)
+ function tick(){
+  let moving=false
+  current.forEach((v,i)=>{
+   const target=values[i]||[24,23][i],b=r.children[i],num=b.querySelector('strong')
+   num.textContent=v+'°';num.style.color=v<target?'#ffae65':v>target?'#83cfff':values[i]?'#61e0ca':''
+   b.querySelector('em').textContent='/ '+(values[i]?values[i]+' °C':'выкл.')
+   if(v!==target){moving=true;current[i]+=Math.sign(target-v)*Math.min(Math.abs(target-v),i?2:6)}
+  })
+  if(moving)timer=setTimeout(tick,160)
+ }
+ tick()
+}
+function profileEditor(){
+ panel('Профили',heating)
+ materials(row('steps'),material,k=>{material=k;profileEditor()})
+ const d=row('profiles')
+ profiles[material].forEach((v,i)=>btn(d,labels[i]+'<strong>'+v+'°</strong>',()=>edit(i,profiles[material],profileEditor)))
+ btn(row('bottom'),'Готово',heating,'on')
+}
+function filament(){
+ panel('Филамент')
+ materials(row('steps'),material,k=>{material=k;filament()})
+ row('summary','<span>'+icon(7)+'Сопло</span><strong>'+current[0]+'° <em>/ '+profiles[material][0]+' °C</em></strong>')
+ const d=row('operations')
+ ;['Загрузить','Выгрузить','Заменить'].forEach((v,i)=>btn(d,'<span>'+['↓','↑','⇅'][i]+'</span>'+v,()=>wizard(i),i===0?'on':''))
+}
+function wizard(type){
+ const title=['Загрузка','Выгрузка','Замена'][type],target=profiles[material][0],old=values[0]
+ const steps=[]
+ if(current[0]!==target)steps.push('heat')
+ if(type!==0)steps.push('unload')
+ steps.push(['insert','remove','swap'][type])
+ if(type!==1)steps.push('feed','purge')
+ const captions={
+  heat:'Нагрев',unload:'Отвод нити',feed:'Подача',
+  insert:'Вставьте нить до шестерни',remove:'Извлеките нить',
+  swap:'Вставьте новую нить до шестерни',purge:'Продувка'
+ }
+ let index=0,extra=0
+ function exit(){values[0]=old;filament()}
+ function show(){
+  panel(title,null)
+  h.insertAdjacentHTML('beforeend','<small>'+material+'</small>')
+  const step=steps[index],auto=['heat','unload','feed'].includes(step)
+  const info=row('summary','<span>'+icon(7)+'Сопло</span><strong></strong>')
+  const msg=row('prompt','<b>'+captions[step]+'</b>')
+  const bar=auto?row('track','<i></i>').firstChild:null
+  const d=row('bottom')
+  function update(p){
+   if(bar)bar.style.width=p+'%'
+   info.lastChild.innerHTML=current[0]+'° <em>/ '+target+' °C</em>'
+  }
+  function next(){if(++index===steps.length)exit();else show()}
+  update(0)
+  if(auto){
+   const start=current[0];let p=0
+   btn(d,'Отменить',exit,'stop')
+   function tick(){
+    if(step==='heat')current[0]=Math.round(start+(target-start)*p/100)
+    update(p)
+    if(p===100)timer=setTimeout(next,350)
+    else{p+=5;timer=setTimeout(tick,125)}
+   }
+   tick()
+  }else if(step==='purge'){
+   btn(d,'Ещё 10 мм',()=>{extra+=10;msg.firstChild.textContent='Продувка · +'+extra+' мм'})
+   btn(d,'Готово',exit,'on')
+  }else if(step==='remove'){
+   btn(d,'Готово',exit,'on')
+  }else{
+   btn(d,'Отменить',exit)
+   btn(d,'Подать',next,'on')
+  }
+ }
+ show()
+}
+function demoPage(p){
+ clearTimeout(timer);stack.splice(0,stack.length,'home','Ghost 5')
+ if(p==='Редактор'){stack.push('Нагрев');edit(0)}
+ else openPage(p)
+}
+function draw(){
+a.style.justifyContent='';let modes=document.querySelector('#modes');modes.innerHTML=''
+;['В ожидании','Во время печати'].forEach((v,i)=>btn(modes,v,()=>mode(!!i),printing===!!i?'on':''))
+if(stack.length>1){menu();return}
+a.className='dash';a.innerHTML=f.innerHTML='';h.innerHTML='<b>GHOST 5</b><small>● '+(printing?paused?'Пауза':'Идёт печать':'Готов к печати')+icon(9)+'</small>'
+if(!printing){
+let r=row('heat');[0,1].forEach(i=>btn(r,'<span>'+icon(7+i)+labels[i]+'</span><span><strong>'+(i?23:24)+'°</strong><em>/ '+(values[i]?values[i]+'°':'выкл.')+'</em></span>',()=>edit(i)))
+btn(row('coords'),'<span><small>X</small>125</span><span><small>Y</small>105</span><span><small>Z</small>4,00</span>'+icon(2),()=>openPage('Движение'))
+let d=row('actions');btn(d,icon(0)+'Печать',()=>openPage('Печать'),'on');btn(d,icon(1)+'Нагрев',()=>openPage('Нагрев'));btn(d,icon(10)+'Меню',()=>openPage('Ghost 5'))
+}else{
+row('job','<b>Корпус.gcode</b><strong>64%</strong>');row('track','<i></i>');row('times','<span>Прошло 1 ч 36 мин</span><span>Осталось ≈ 54 мин</span>')
+let r=row('meters');labels.forEach((v,i)=>btn(r,'<em>'+v+'</em>'+(i<2?(i?80:234)+' / '+values[i]+'°':values[i]+'%'),()=>edit(i)))
+let d=row('actions');btn(d,'Настроить',()=>{a.innerHTML='';let x=row('meters'),y=row('meters');labels.forEach((v,i)=>btn(i<2?x:y,v,()=>edit(i)));btn(row('coords'),'Назад',draw)});btn(d,paused?'Продолжить':'Ⅱ Пауза',()=>{paused=!paused;draw()},'on');btn(d,'■ Стоп',()=>{a.innerHTML='';a.style.justifyContent='center';row('edit','<b>Остановить печать?</b>');let r=row('coords');btn(r,'Отмена',draw);btn(r,'Остановить',()=>mode(false),'stop')},'stop')
+}}
+mode(false)
+for(const name of ['Нагрев','Филамент','Редактор'])btn(document.querySelector('#demo'),name,()=>demoPage(name))
+demoPage('Филамент')
+</script></html>

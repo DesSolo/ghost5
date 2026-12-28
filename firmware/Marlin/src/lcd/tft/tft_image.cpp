@@ -78,6 +78,10 @@ const tImage Slider8x16x4           = { (void *)slider_8x16x4, 8, 16, GREYSCALE4
 const tImage LampOff_64x64x4           = { (void *)lamp_off_64x64x4, 64, 64, GREYSCALE4 };
 const tImage LampOn_64x64x4           = { (void *)lamp_on_64x64x4, 64, 64, GREYSCALE4 };
 
+#define GHOST_IMAGE(name, w, h, ...) static const uint8_t ghost##name[w*h/2] = { __VA_ARGS__ };
+#include "ghost5_assets.inc"
+#undef GHOST_IMAGE
+
 const tImage Images[imgCount] = {
   TERN(SHOW_BOOTSCREEN, TERN(BOOT_MARLIN_LOGO_SMALL, MarlinLogo195x59x16, MARLIN_LOGO_FULL_SIZE), NoLogo),
   HotEnd_64x64x4,
@@ -112,7 +116,10 @@ const tImage Images[imgCount] = {
   BtnRounded_64x52x4,
   BtnRounded_42x39x4,
   LampOff_64x64x4,
-  LampOn_64x64x4
+  LampOn_64x64x4,
+  #define GHOST_IMAGE(name, w, h, ...) { (void *)ghost##name, w, h, GREYSCALE4 },
+  #include "ghost5_assets.inc"
+  #undef GHOST_IMAGE
 };
 
 #endif // HAS_GRAPHICAL_TFT

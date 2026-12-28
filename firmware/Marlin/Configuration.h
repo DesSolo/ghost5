@@ -2165,7 +2165,7 @@ RN13S           - плата Robin Nano-s 1.3
 
 #if ENABLED(LCD_BED_TRAMMING)
   #define BED_TRAMMING_INSET_LFRB { 30, 30, 30, 30 } // (mm) Left, Front, Right, Back insets
-  #define BED_TRAMMING_HEIGHT      0.0        // (mm) Z height of nozzle at leveling points
+  #define BED_TRAMMING_HEIGHT      0.10       // (mm) Z height of nozzle at leveling points
   #define BED_TRAMMING_Z_HOP       4.0        // (mm) Z height of nozzle between leveling points
   #define BED_TRAMMING_INCLUDE_CENTER       // Move to the center after the last corner
   //#define BED_TRAMMING_USE_PROBE
@@ -3294,6 +3294,19 @@ EEPROM_W25Q
  */
 //#define TFT_CLASSIC_UI
 #define TFT_COLOR_UI
+
+// Ghost 5 TFT palette (RGB565)
+#define COLOR_BACKGROUND      0x10C4  // #101820
+#define COLOR_SELECTION_BG    0x2188  // #223340
+#define COLOR_MENU_TEXT       0xF7DF  // #F6FAFC
+#define COLOR_MENU_VALUE      0x6719  // #61E0CA
+#define COLOR_CONTROL_CONFIRM COLOR_MENU_VALUE
+#define COLOR_CONTROL_CANCEL  0xFCD1  // #FF998B
+#define COLOR_PROGRESS_BAR    COLOR_MENU_VALUE
+#define COLOR_PROGRESS_BG     COLOR_SELECTION_BG
+#define COLOR_PROGRESS_FRAME  COLOR_MENU_TEXT
+#define COLOR_PRINT_TIME      COLOR_MENU_VALUE
+#define COLOR_STATUS_MESSAGE  COLOR_MENU_TEXT
 //#define TFT_LVGL_UI
 
 #if ENABLED(TFT_COLOR_UI)

@@ -232,7 +232,143 @@ void menu_configuration();
   #endif
 #endif
 
-void menu_main() {
+#if ALL(HAS_UI_480x320, TOUCH_SCREEN, SDSUPPORT, LCD_BED_TRAMMING, LCD_BED_LEVELING, ADVANCED_PAUSE_FEATURE, FILAMENT_LOAD_UNLOAD_GCODES)
+  #include "../tft/ghost5_ui.h"
+  #include "../tft/ghost5_controls.h"
+  #include "../../MarlinCore.h"
+
+  static void classic_main();
+  void menu_bed_leveling();
+
+  static bool job_active() {
+    return printingIsActive() || printingIsPaused() || card.isFileOpen();
+  }
+
+  static void open_idle_menu(screenFunc_t screen) {
+    if (job_active()) { ui.goto_screen(classic_main); return; }
+    ui.push_current_screen();
+    ui.goto_screen(screen);
+  }
+
+  // Keep the touch targets in sync when a move finishes or a remote job starts.
+  static bool begin_section(MarlinImage title) {
+    if (job_active()) { ui.goto_screen(classic_main); return false; }
+    static bool was_busy;
+    const bool busy = printer_busy();
+    const bool draw = ui.should_draw() || was_busy != busy;
+    was_busy = busy;
+    ui.refresh(LCDVIEW_CALL_NO_REDRAW);
+    if (draw) {
+      touch.clear();
+      Ghost5::section_header(title, ui.goto_previous_screen);
+    }
+    return draw;
+  }
+
+  #if ALL(EEPROM_SETTINGS, LCD_INFO_MENU, SOUND_MENU_ITEM, TOUCH_SCREEN_CALIBRATION) && DISABLED(SLIM_LCD_MENUS)
+    #include "../../module/settings.h"
+
+    void menu_advanced_settings();
+    void menu_advanced_velocity();
+    void menu_advanced_acceleration();
+    void menu_advanced_steps_per_mm();
+    void menu_advanced_jerk();
+    void menu_advanced_input_shaping();
+    void confirm_settings_reset();
+
+    static void screen_and_sound() {
+      if (!begin_section(imgGhostSetting0)) return;
+      Ghost5::option(0, ui.sound_on ? imgGhostSoundOn : imgGhostSoundOff, []{
+        ui.sound_on = !ui.sound_on;
+        if (ui.sound_on) ui.chirp();
+        ui.refresh();
+      }, true, ui.sound_on ? COLOR_MENU_VALUE : COLOR_MENU_TEXT);
+      Ghost5::option(2, imgGhostTouchSetup, printer_busy() ? nullptr : +[]{
+        if (!printer_busy()) open_idle_menu(touch_screen_calibration);
+      }, true);
+    }
+
+    static void axis_settings() {
+      if (!begin_section(imgGhostSetting1)) return;
+      Ghost5::option(0, imgGhostSpeed, []{ open_idle_menu(menu_advanced_velocity); });
+      Ghost5::option(1, imgGhostAccel, []{ open_idle_menu(menu_advanced_acceleration); });
+      Ghost5::option(2, imgGhostSteps, printer_busy() ? nullptr : +[]{
+        if (!printer_busy()) open_idle_menu(menu_advanced_steps_per_mm);
+      });
+      #if HAS_CLASSIC_JERK
+        Ghost5::option(3, imgGhostJerk, []{ open_idle_menu(menu_advanced_jerk); });
+      #endif
+      #if ENABLED(SHAPING_MENU)
+        Ghost5::option(4, imgGhostShaping, printer_busy() ? nullptr : +[]{
+          if (!printer_busy()) open_idle_menu(menu_advanced_input_shaping);
+        }, true);
+      #endif
+    }
+
+    static bool save_ok;
+
+    static void save_result() {
+      if (!ui.should_draw()) return;
+      touch.clear();
+      tft_string.set(save_ok ? "Настройки сохранены" : "Ошибка сохранения");
+      tft.canvas(0, 110, 480, 40);
+      tft.set_background(COLOR_BACKGROUND);
+      tft.add_text(tft_string.center(480), 0, save_ok ? COLOR_MENU_VALUE : COLOR_CONTROL_CANCEL, tft_string);
+      Ghost5::button(12, 228, 456, 80, "Назад", ui.goto_previous_screen);
+    }
+
+    static void settings_tiles() {
+      if (job_active()) { ui.goto_screen(classic_main); return; }
+      if (ui.should_draw()) {
+        touch.clear();
+        Ghost5::section_header(imgGhostSettingsTitle, ui.goto_previous_screen);
+        Ghost5::setting(0, []{ open_idle_menu(screen_and_sound); });
+        Ghost5::setting(1, []{ open_idle_menu(axis_settings); });
+        Ghost5::setting(2, []{ open_idle_menu(menu_advanced_settings); });
+        Ghost5::setting(3, []{ open_idle_menu(menu_info); });
+        Ghost5::setting(4, []{
+          if (job_active()) return;
+          save_ok = settings.save();
+          ui.completion_feedback(save_ok);
+          open_idle_menu(save_result);
+        });
+        Ghost5::setting(5, []{ open_idle_menu(confirm_settings_reset); });
+      }
+      ui.refresh(LCDVIEW_CALL_NO_REDRAW);
+    }
+  #else
+    static constexpr screenFunc_t settings_tiles = menu_configuration;
+  #endif
+
+  static void calibration_tiles() {
+    if (!begin_section(imgGhostLabel4)) return;
+    Ghost5::option(0, imgGhostCorners, []{ open_idle_menu(_lcd_level_bed_corners); }, true);
+    Ghost5::option(2, imgGhostMesh, []{ open_idle_menu(menu_bed_leveling); }, true);
+  }
+
+  void menu_main() {
+    if (job_active()) { ui.goto_screen(classic_main); return; }
+    if (ui.should_draw()) {
+      touch.clear();
+      Ghost5::header([]{ ui.return_to_status(); }, []{ open_idle_menu(classic_main); });
+      Ghost5::tile(0, []{
+        if (card.isMounted()) open_idle_menu(MEDIA_MENU_GATEWAY);
+        else open_idle_menu(classic_main);
+      });
+      Ghost5::tile(1, []{ open_idle_menu(TERN(GHOST5_CONTROLS, Ghost5::heating, menu_temperature)); });
+      Ghost5::tile(2, []{ open_idle_menu(menu_motion); });
+      Ghost5::tile(3, []{ open_idle_menu(TERN(GHOST5_CONTROLS, Ghost5::filament, menu_change_filament)); });
+      Ghost5::tile(4, []{ open_idle_menu(calibration_tiles); });
+      Ghost5::tile(5, []{ open_idle_menu(settings_tiles); });
+    }
+    // Switch to job controls if a remote print starts while the menu is open.
+    ui.refresh(LCDVIEW_CALL_NO_REDRAW);
+  }
+
+  static void classic_main() {
+#else
+  void menu_main() {
+#endif
   const bool busy = printingIsActive()
     #if ENABLED(SDSUPPORT)
       , card_detected = card.isMounted()
