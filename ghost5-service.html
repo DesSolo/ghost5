@@ -1,0 +1,126 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ghost 5 · Калибровка и служебные экраны</title>
+<style>
+body{margin:0;font:15px Arial,sans-serif;color:var(--foreground,#627382)}main{max-width:480px;margin:auto;container-type:inline-size}
+button{color:inherit;border:0;background:none;font:inherit;cursor:pointer;touch-action:manipulation;padding:0}
+nav{display:flex;justify-content:space-between;margin-bottom:2.5cqw;font-size:3.3cqw}
+nav button{padding:2cqw 1cqw;border-bottom:2px solid transparent}nav .active{border-color:#38baa7;font-weight:bold}
+section{box-sizing:border-box;height:66.667cqw;background:#101820;color:#f6fafc;padding:0 2.5cqw 2.5cqw;font-size:3.85cqw;font-variant-numeric:tabular-nums;--mint:#61e0ca}
+header,section button,footer,.dial,.steps{display:flex;align-items:center;gap:1.7cqw}
+header{height:11cqw;justify-content:space-between;font-weight:bold;font-size:4.15cqw}
+section button{border-radius:1.65cqw;background:#223340;justify-content:center;height:100%;font-weight:600}
+header button{background:none;font-size:3.7cqw;padding-right:2cqw}
+svg{width:5.4cqw;height:5.4cqw;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--mint)}
+article{display:flex;flex-direction:column;gap:1.55cqw;height:53.125cqw}
+.item{flex:1;justify-content:start;padding:0 2.7cqw;font-weight:500;gap:2.6cqw}
+.item b{margin-left:auto;color:var(--mint);font-size:4.2cqw}.item svg:last-child{width:4cqw;color:#9eb4c3}
+footer,.steps{height:11cqw}footer button,.steps button{flex:1}
+small{font-size:3.45cqw;color:#b8cbd7}footer small{min-width:16cqw;text-align:center}
+button:disabled{opacity:.36;cursor:default}.primary,section button:active:not(:disabled){background:var(--mint);color:#102129}.primary svg,button:active svg{color:inherit}
+.dial{flex:1;justify-content:space-between}.dial button{width:19cqw;height:18cqw;font-size:8cqw}.dial strong{font-size:9cqw}.dial div{text-align:center}.dial small{display:block;margin-top:1cqw}
+.steps{margin-bottom:1cqw}.steps small{margin-right:1cqw}
+.message{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2cqw}.message svg{width:10cqw;height:10cqw}.message strong{font-size:5.2cqw}
+.warn{background:#ff998b;color:#281616}.warnicon svg,.stop{color:#ff998b}
+p{text-align:center;font-size:3cqw;margin:2.5cqw 0 0}
+nav button{padding:2cqw 1.4cqw}
+nav .active{color:inherit;border-color:#51cabb}
+section{--dim:#b8cbd7;--panel:#223340}
+header span{display:flex;align-items:center;gap:2cqw}
+header small{color:var(--mint)}
+.map{position:relative;flex:1;background-color:#172631;border:1px solid #38515f;border-radius:2cqw;overflow:hidden;background-image:linear-gradient(#263b48 1px,transparent 1px),linear-gradient(90deg,#263b48 1px,transparent 1px);background-size:8.5cqw 8.5cqw;background-position:center}
+.map button{position:absolute;height:11cqw;width:32cqw;font-size:3.55cqw;gap:1.6cqw;background:#2c4251}
+.map button.primary,.map button:active{background:var(--mint)}
+.map button i,.point{display:block;width:2.4cqw;height:2.4cqw;border:2px solid var(--mint);border-radius:50%;box-sizing:border-box}
+.map .primary i{border-color:#102129;background:#102129}
+.map>small{position:absolute;left:40%;width:20%;text-align:center;font-size:2.9cqw;letter-spacing:.05cqw;top:2cqw}
+.map>small:last-child{top:auto;bottom:2cqw}
+footer>span{display:flex;align-items:center;gap:2cqw;width:48%;justify-content:center}
+.split{display:flex;gap:2cqw;flex:1;min-height:0}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(5,1fr);background:#192a36;border-radius:1.65cqw;width:42cqw;align-items:center;justify-items:center;padding:1cqw;box-sizing:border-box}
+.point{background:#436071;border:0;width:2.2cqw;height:2.2cqw}
+.point.done{background:var(--mint)}
+.point.now{width:3.4cqw;height:3.4cqw;background:var(--mint);outline:1px solid var(--mint);outline-offset:.85cqw}
+.adjust{display:flex;flex-direction:column;flex:1;align-items:center;justify-content:space-evenly}
+.adjust strong{font-size:7.3cqw}.adjust footer{width:100%;height:13cqw}.adjust button{font-size:7cqw}
+.notice{display:flex;align-items:center;justify-content:space-between;background:#192a36;border-radius:1.65cqw;padding:0 3cqw;height:10cqw}
+.notice b{color:var(--mint)}
+.message svg{height:11cqw;width:11cqw}
+.track{background:var(--panel);height:1.7cqw;border-radius:1cqw;overflow:hidden}
+.track i{display:block;background:var(--mint);height:100%}
+.tiles{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr)}
+.tiles button{font-size:3.6cqw}
+.boot{height:64cqw;justify-content:center;align-items:center;gap:2cqw}
+.boot svg{width:17cqw;height:17cqw}
+.boot strong{font-size:7.8cqw;letter-spacing:.9cqw}
+.boot .track{width:54cqw;margin-top:3cqw}
+.boot .track i{animation:load 2.5s linear forwards}
+@keyframes load{from{width:0}to{width:100%}}
+.target{position:absolute;width:11cqw;height:11cqw;background:none}
+.target svg{width:9cqw;height:9cqw}
+
+</style>
+<main><nav></nav><section><header></header><article></article></section><p>Ghost 5 · 480 × 320 · Симуляция без подключения к принтеру</p></main>
+<script>
+const $=s=>document.querySelector(s),h=$('header'),a=$('article'),nav=$('nav')
+const paths={back:'M20 12H4l7-7M4 12l7 7',right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',nozzle:'M6 3h12v8l-4 5h-4l-4-5zM6 8h12M12 16v4',bed:'M2 16h20M5 20h14M6 12c-4-4 4-5 0-9M12 12c-4-4 4-5 0-9M18 12c-4-4 4-5 0-9',speed:'M3 18a10 10 0 1 1 18 0H3M12 14l5-6M6 12h1M12 6v1',fan:'M12 10C4 3 19-2 15 7l-2 4C21 3 26 18 17 15l-4-2C21 21 6 26 9 17l2-4C3 21-2 6 7 9l4 2M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',flow:'M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2zM9 15l2 2',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h4',folder:'M2 6V4h8l2 3h10v13H2z',check:'M4 12l5 5L20 6',stop:'M4 4h16v16H4z',printer:'M5 8V3h14v5M5 17H2V9h20v8h-3M5 14h14v7H5zM18 11h1'}
+const icon=id=>'<svg viewBox="0 0 24 24"><path d="'+paths[id]+'"/></svg>'
+function key(parent,label,fn,cls=''){let b=document.createElement('button');b.innerHTML=label;b.onclick=fn;b.className=cls;parent.append(b);return b}
+function screen(tab,title,back){[...nav.children].forEach((b,i)=>b.className=i===tab?'active':'');h.innerHTML=a.innerHTML='';key(h,icon('back')+'Назад',back);h.insertAdjacentHTML('beforeend','<span>'+title+'</span>')}
+function bar(cls=''){let f=document.createElement('footer');f.className=cls;a.append(f);return f}
+Object.assign(paths,{pin:'M12 2v4m0 12v4M2 12h4m12 0h4M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M11 12h2',home:'M2 11 12 3 22 11M5 10v11h5v-7h4v7h5V10',spool:'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9v9M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v6M12 7v1',save:'M3 3h14l4 4v14H3zM8 3v6h8V3M7 21v-8h10v8',cube:'M12 2 2 7v10l10 5 10-5V7zM2 7l10 5 10-5M12 12v10M7 4.5l10 5v4'})
+let timer,corner=4,meshIndex=0,offset=0
+function view(tab,title,back=hub){clearTimeout(timer);h.style.display='';a.className='';screen(tab,title,back)}
+function hub(){view(-1,'Ghost 5',corners);a.className='tiles';['Углы стола','Сетка стола','Подстройка Z','Смена пластика','О принтере','Заставка'].forEach((n,i)=>key(a,icon(['bed','pin','nozzle','spool','info','cube'][i])+n,[corners,mesh,baby,change,info,boot][i]))}
+function message(pic,title,detail){a.innerHTML='<div class="message">'+icon(pic)+'<strong>'+title+'</strong><small>'+detail+'</small></div>'}
+function done(tab,title,detail,next){view(tab,'Готово',next);message('check',title,detail);key(bar(),'Готово',next,'primary')}
+function corners(){
+ view(0,'Выравнивание углов')
+ a.innerHTML='<div class="map"><small>Сзади</small></div>'
+ let m=a.firstChild
+ ;['Левый','Правый','Левый','Правый','Центр'].forEach((n,i)=>{
+ let b=key(m,'<i></i>'+n,()=>{corner=i;corners();a.querySelectorAll('button').forEach(k=>k.disabled=true);a.querySelector('footer span').textContent='Перемещение…';timer=setTimeout(corners,650)},corner===i?'primary':'')
+ b.setAttribute('aria-label',i===4?n:(i<2?'Задний ':'Передний ')+n.toLowerCase())
+ b.style.cssText=i===4?'left:50%;top:50%;transform:translate(-50%,-50%)':(i%2?'right':'left')+':2cqw;'+(i<2?'top':'bottom')+':2cqw'
+ })
+ m.insertAdjacentHTML('beforeend','<small>Спереди</small>')
+ let f=bar();f.innerHTML='<span>'+icon('nozzle')+'Z 0,10 мм</span>'
+ key(f,icon('check')+'Готово',()=>done(0,'Углы проверены','Сопло отведено на Z 4 мм',hub),'primary')
+}
+const mm=(v,d=3)=>(v>0?'+':'')+v.toFixed(d).replace('.',',')
+function mesh(z=0){
+ let n=meshIndex,y=Math.floor(n/5),x=y%2?4-n%5:n%5
+ view(1,'Сетка стола <small>'+(n+1)+' / 25</small>')
+ a.innerHTML='<div class="split"><div class="grid"></div><div class="adjust"><small>Высота Z, мм</small><strong>'+mm(z/40)+'</strong><small>Шаг 0,025 мм</small><footer></footer></div></div>'
+ for(let j=4;j>=0;j--)for(let i=0;i<5;i++){let p=j*5+(j%2?4-i:i);$('.grid').insertAdjacentHTML('beforeend','<i class="point '+(p<n?'done':p===n?'now':'')+'"></i>')}
+ for(const d of [-1,1])key($('.adjust footer'),d<0?'−':'+',()=>mesh(z+d)).disabled=z*d>=80
+ let f=bar();f.innerHTML='<span>X '+(x*57.5).toString().replace('.',',')+'　Y '+(20+42.5*y).toString().replace('.',',')+'</span>'
+ key(f,n===24?'Завершить':'Дальше '+icon('right'),()=>{meshIndex=(n+1)%25;if(n===24)done(1,'Сетка построена','25 точек · Компенсация включена',hub);else mesh()},'primary')
+}
+function baby(){
+ view(2,'Подстройка Z')
+ a.innerHTML='<div class="notice">Корпус.gcode <b>64 %</b></div><div class="dial"></div><footer><small>Шаг 0,01 мм</small></footer>'
+ let d=$('.dial');key(d,'−',()=>{offset--;baby()})
+ d.insertAdjacentHTML('beforeend','<div><strong>'+mm(offset/100,2)+'</strong><small>Смещение Z, мм</small></div>')
+ key(d,'+',()=>{offset++;baby()})
+ key($('footer'),'Готово',hub,'primary')
+}
+function change(stage=0){
+ view(3,'Смена пластика')
+ const [label,sub]=[['Извлеките пластик','Печать на паузе'],['Вставьте новую нить','Сопло нагрето'],['Проверка подачи','Пластик выходит равномерно?']][stage]
+ message('spool',label,sub)
+ a.insertAdjacentHTML('afterbegin','<div class="notice">'+icon('nozzle')+'Сопло <b>235 / 235 °C</b></div>')
+ let f=bar()
+ if(stage===2){key(f,'Ещё подать',()=>{message('spool','Продувка','Сопло 235 °C');timer=setTimeout(()=>change(2),1100)});key(f,'Продолжить',()=>done(3,'Печать продолжена','Корпус.gcode · 64 %',hub),'primary')}
+ else key(f,stage?'Подать':'Дальше',()=>change(stage+1),'primary')
+}
+function system(){
+ view(4,'Система');a.className='tiles'
+ ;[['home','Парковка',park],['save','Сохранение',save],['info','О принтере',info],['pin','Сенсор',()=>target(0)],['cube','Заставка',boot],['check','Результат',()=>done(4,'Настройки сохранены','Ghost 5',system)]].forEach(([pic,n,fn])=>key(a,icon(pic)+n,fn))
+}
+function park(){view(4,'Парковка',system);message('home','Парковка XYZ','Поиск нулевого положения');timer=setTimeout(()=>done(4,'Парковка завершена','Оси X, Y и Z',system),2300)}
+function save(){view(4,'Настройки',system);message('save','Сохранить настройки?','Значения останутся после перезапуска');let f=bar();key(f,'Отмена',system);key(f,'Сохранить',()=>done(4,'Настройки сохранены','Ghost 5',system),'primary')}
+function info(){view(4,'О принтере',system);[['Модель','Flying Bear Ghost 5'],['Плата','Robin Nano V1.2'],['Прошивка','Marlin 2.1.2.1'],['Область, мм','250 × 210 × 200']].forEach(([k,v])=>a.insertAdjacentHTML('beforeend','<div class="notice" style="flex:1">'+k+'<b>'+v+'</b></div>'))}
+function target(i){if(i===4)return done(4,'Сенсор откалиброван','4 точки',system);view(4,'Калибровка сенсора',system);message('pin','Нажмите на метку',(i+1)+' / 4');$('.message svg').remove();let b=key(a,icon('pin'),()=>target(i+1),'target');a.style.position='relative';b.style.cssText=(i%2?'right':'left')+':0;'+(i<2?'top':'bottom')+':0'}
+function boot(){view(4,'',system);h.innerHTML='';h.style.display='none';a.className='boot';a.innerHTML=icon('cube')+'<strong>GHOST 5</strong><small>Marlin 2.1.2.1</small><div class="track"><i></i></div>';timer=setTimeout(system,2800)}
+;['Углы','Сетка','Ось Z','Пластик','Система'].forEach((n,i)=>key(nav,n,()=>[corners,mesh,baby,change,system][i]()))
+corners()
+</script></html>

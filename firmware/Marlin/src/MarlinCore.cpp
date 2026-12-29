@@ -1682,10 +1682,14 @@ void loop() {
       if (marlin_state == MF_SD_COMPLETE) finishSDPrinting();
     #endif
 
+    #ifdef GHOST5_MESH
+      Ghost5::service_mesh();
+    #endif
     #ifdef TOUCH_TRAMMING
       Ghost5::service_tramming();
     #endif
     #ifdef GHOST5_CONTROLS
+      Ghost5::service_jog();
       Ghost5::service_filament();
     #endif
     queue.advance();

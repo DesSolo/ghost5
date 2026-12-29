@@ -143,6 +143,24 @@ void TFT_String::add_character(const char character) {
   }
 }
 
+void TFT_String::fit_width(const uint16_t pixels) {
+  if (span <= pixels) return;
+  const uint16_t dots = 3 * glyph('.')->DWidth;
+  if (dots > pixels) { set(); return; }
+  uint16_t used = dots;
+  uint8_t end = length, front = 0;
+  while (end && length - end < MAX_STRING_LENGTH - 3 && used + glyph(data[end - 1])->DWidth <= dots + (pixels - dots) / 3)
+    used += glyph(data[--end])->DWidth;
+  while (front < end && front + 3 + length - end < MAX_STRING_LENGTH
+         && used + glyph(data[front])->DWidth <= pixels)
+    used += glyph(data[front++])->DWidth;
+  memmove(data + front + 3, data + end, length - end);
+  memset(data + front, '.', 3);
+  length = front + 3 + length - end;
+  span = used;
+  eol();
+}
+
 void TFT_String::rtrim(const char character) {
   while (length) {
     if (data[length - 1] == 0x20 || data[length - 1] == character) {

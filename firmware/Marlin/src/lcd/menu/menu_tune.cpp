@@ -29,6 +29,10 @@
 #if HAS_MARLINUI_MENU
 
 #include "menu_item.h"
+#ifdef GHOST5_MENU
+  #include "../tft/ghost5_service.h"
+  #include "../../sd/cardreader.h"
+#endif
 #include "../../module/motion.h"
 #include "../../module/planner.h"
 #include "../../module/temperature.h"
@@ -68,6 +72,46 @@
     }
     if (ui.should_draw()) {
       const float mps = planner.mm_per_step[axis];
+      #ifdef GHOST5_MENU
+        if (axis == Z_AXIS) {
+          using namespace Ghost5;
+          Service::heading("Подстройка Z", ui.goto_previous_screen_no_defer);
+          rounded_panel(12, 53, 456, 48, 0x1946);
+          if (printingIsActive() || printingIsPaused()) {
+            tft_string.set(card.isFileOpen() ? card.longest_filename() : "Печать");
+            tft_string.fit_width(336);
+            tft.add_text(14, 9, COLOR_MENU_TEXT, tft_string, 340);
+            tft_string.set(ui8tostr3rj(_MIN(ui.get_progress_percent(), 100)));
+            tft_string.trim();
+            tft_string.add('%');
+            tft.add_text(442 - tft_string.width(), 9, COLOR_MENU_VALUE, tft_string);
+          }
+          else Service::center(456, 9, "Изменения применяются сразу");
+          control(12, 128, 92, 92, "-", DECREASE);
+          control(376, 128, 92, 92, "+", INCREASE);
+          tft.canvas(104, 128, 272, 92);
+          tft.set_background(COLOR_BACKGROUND);
+          tft_string.set(BABYSTEP_TO_STR(mps * babystep.accum));
+          tft_string.trim();
+          tft_string.add(" мм");
+          tft.add_text(tft_string.center(272), 9, COLOR_MENU_VALUE, tft_string);
+          #if ENABLED(BABYSTEP_DISPLAY_TOTAL)
+            tft_string.set("С парковки ");
+            tft_string.add(BABYSTEP_TO_STR(mps * babystep.axis_total[BS_TOTAL_IND(axis)]));
+            tft.add_text(tft_string.center(272), 53, 0xBE5A, tft_string);
+          #else
+            Service::center(272, 53, "Смещение Z", 0xBE5A);
+          #endif
+          tft.canvas(12, 256, 224, 52);
+          tft.set_background(COLOR_BACKGROUND);
+          tft_string.set("Шаг ");
+          tft_string.add(ftostr43sign(mps * BABYSTEP_SIZE_Z));
+          tft_string.add(" мм");
+          tft.add_text(tft_string.center(224), 11, 0xBE5A, tft_string);
+          control(244, 256, 224, 52, "Готово", CLICK, 0, COLOR_MENU_VALUE);
+          return;
+        }
+      #endif
       MenuEditItemBase::draw_edit_screen(fmsg, BABYSTEP_TO_STR(mps * babystep.accum));
       #if ENABLED(BABYSTEP_DISPLAY_TOTAL)
         const bool in_view = TERN1(HAS_MARLINUI_U8GLIB, PAGE_CONTAINS(LCD_PIXEL_HEIGHT - MENU_FONT_HEIGHT, LCD_PIXEL_HEIGHT - 1));

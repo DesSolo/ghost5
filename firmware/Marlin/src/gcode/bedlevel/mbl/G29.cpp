@@ -35,6 +35,7 @@
 
 #include "../../../libs/buzzer.h"
 #include "../../../lcd/marlinui.h"
+#include "../../../lcd/tft/ghost5_controls.h"
 #include "../../../module/motion.h"
 #include "../../../module/planner.h"
 
@@ -46,6 +47,16 @@
 
 #define DEBUG_OUT ENABLED(DEBUG_LEVELING_FEATURE)
 #include "../../../core/debug_out.h"
+
+static int mbl_probe_index = -1;
+
+#ifdef GHOST5_MESH
+  void Ghost5::cancel_mesh_probe() {
+    mbl_probe_index = -1;
+    SET_SOFT_ENDSTOP_LOOSE(false);
+    ui.wait_for_move = false;
+  }
+#endif
 
 // Save 130 bytes with non-duplication of PSTR
 inline void echo_not_entered(const char c) { SERIAL_CHAR(c); SERIAL_ECHOLNPGM(" not entered."); }
@@ -74,8 +85,6 @@ void GcodeSuite::G29() {
       if (seenQ) return;
     }
   #endif
-
-  static int mbl_probe_index = -1;
 
   MeshLevelingState state = (MeshLevelingState)parser.byteval('S', (int8_t)MeshReport);
   if (!WITHIN(state, 0, 5)) {

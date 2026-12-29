@@ -29,6 +29,11 @@
 #if ENABLED(LCD_BED_LEVELING)
 
 #include "menu_item.h"
+#ifdef GHOST5_MENU
+  #include "../tft/ghost5_service.h"
+  #include "../tft/ghost5_controls.h"
+  #include "../../MarlinCore.h"
+#endif
 #include "../../module/planner.h"
 #include "../../feature/bedlevel/bedlevel.h"
 
@@ -55,6 +60,76 @@
   // LCD probed points are from defaults
   constexpr uint8_t total_probe_points = TERN(AUTO_BED_LEVELING_3POINT, 3, GRID_MAX_POINTS);
 
+  #if defined(GHOST5_MENU) && ENABLED(MESH_BED_LEVELING)
+    static void mesh_result() {
+      if (!ui.should_draw()) return;
+      Ghost5::Service::message("Сетка стола", imgGhostServiceCheck, "Сетка построена",
+                             planner.leveling_active ? "Компенсация включена" : "Компенсация выключена");
+      Ghost5::Service::done(ui.goto_previous_screen_no_defer);
+    }
+
+    static void draw_mesh_point() {
+      using namespace Ghost5;
+      using Service::center;
+      char label[48];
+      snprintf(label, sizeof(label), "Сетка стола   %u / %u", manual_probe_index + 1U, unsigned(total_probe_points));
+      Service::heading(label);
+      rounded_panel(12, 53, 200, 195, 0x1946);
+      int8_t x, y;
+      for (uint8_t i = 0; i < total_probe_points; ++i) {
+        bedlevel.zigzag(i, x, y);
+        const int px = (2 * x + 1) * 100 / GRID_MAX_POINTS_X,
+                  py = 195 - (2 * y + 1) * 195 / (2 * GRID_MAX_POINTS_Y);
+        sprite(px - 14, py - 14, i == manual_probe_index ? imgGhostMeshActive : imgGhostMeshPoint,
+               i <= manual_probe_index ? COLOR_MENU_VALUE : 0x436E, 0x1946);
+      }
+      tft.canvas(220, 53, 248, 126);
+      tft.set_background(COLOR_BACKGROUND);
+      center(248, 3, "Высота Z, мм", 0xBE5A);
+      center(248, 44, ftostr43sign(current_position.z, '+'));
+      tft_string.set("Шаг ");
+      tft_string.add(ftostr43sign(MESH_EDIT_Z_STEP));
+      tft_string.add(" мм");
+      tft.add_text(tft_string.center(248), 87, 0xBE5A, tft_string);
+      control(220, 185, 120, 63, "-", DECREASE);
+      control(348, 185, 120, 63, "+", INCREASE);
+      bedlevel.zigzag(manual_probe_index, x, y);
+      tft.canvas(12, 256, 224, 52);
+      tft.set_background(COLOR_BACKGROUND);
+      for (uint8_t axis = 0; axis < 2; ++axis) {
+        const int offset = axis * 112;
+        tft.add_text(offset + 4, 11, 0xBE5A, axis ? "Y" : "X");
+        tft_string.set(ftostr52sp(axis ? bedlevel.get_mesh_y(y) : bedlevel.get_mesh_x(x)));
+        tft_string.trim();
+        tft.add_text(offset + 26, 11, COLOR_MENU_TEXT, tft_string, 85);
+      }
+      control(244, 256, 224, 52, manual_probe_index + 1 == total_probe_points ? "Завершить" : "Дальше",
+              CLICK, 0, COLOR_MENU_VALUE);
+    }
+  #endif
+
+  #ifdef GHOST5_MESH
+    // G29 S1 clears the live mesh. Keep its previous contents until the last S2 succeeds.
+    static decltype(bedlevel.z_values) saved_mesh;
+    static float saved_offset;
+    static bool probing, saved_leveling;
+
+    static bool mesh_job_pending() {
+      return printingIsActive() || printingIsPaused() || IS_SD_FILE_OPEN();
+    }
+
+    static void cancel_mesh() {
+      if (probing) {
+        Ghost5::cancel_mesh_probe();
+        memcpy(bedlevel.z_values, saved_mesh, sizeof(saved_mesh));
+        bedlevel.z_offset = saved_offset;
+        probing = false;
+        set_bed_leveling_enabled(saved_leveling);
+      }
+      ui.return_to_status();
+    }
+  #endif
+
   //
   // Bed leveling is done. Wait for G29 to complete.
   // A flag is used so that this can release control
@@ -75,11 +150,24 @@
           ui.synchronize(GET_TEXT_F(MSG_LEVEL_BED_DONE));
         }
       #endif
-      ui.goto_previous_screen_no_defer();
+      #if defined(GHOST5_MENU) && ENABLED(MESH_BED_LEVELING)
+        #ifdef GHOST5_MESH
+          probing = false;
+        #endif
+        ui.goto_screen(mesh_result);
+      #else
+        ui.goto_previous_screen_no_defer();
+      #endif
       ui.completion_feedback();
+      return;
     }
-    if (ui.should_draw()) MenuItem_static::draw(LCD_HEIGHT >= 4, GET_TEXT_F(MSG_LEVEL_BED_DONE));
-    ui.refresh(LCDVIEW_CALL_REDRAW_NEXT);
+    #ifdef GHOST5_MENU
+      if (ui.should_draw()) Ghost5::Service::message("Сетка стола", imgGhostLevel, "Завершение замеров");
+      ui.refresh(LCDVIEW_CALL_NO_REDRAW);
+    #else
+      if (ui.should_draw()) MenuItem_static::draw(LCD_HEIGHT >= 4, GET_TEXT_F(MSG_LEVEL_BED_DONE));
+      ui.refresh(LCDVIEW_CALL_REDRAW_NEXT);
+    #endif
   }
 
   void _lcd_level_goto_next_point();
@@ -88,6 +176,9 @@
   // Step 7: Get the Z coordinate, click goes to the next point or exits
   //
   void _lcd_level_bed_get_z() {
+    #ifdef GHOST5_MESH
+      if (mesh_job_pending()) return cancel_mesh();
+    #endif
 
     if (ui.use_click()) {
 
@@ -128,8 +219,12 @@
     // Draw on first display, then only on Z change
     //
     if (ui.should_draw()) {
-      const float v = current_position.z;
-      MenuEditItemBase::draw_edit_screen(GET_TEXT_F(MSG_MOVE_Z), ftostr43sign(v + (v < 0 ? -0.0001f : 0.0001f), '+'));
+      #if defined(GHOST5_MENU) && ENABLED(MESH_BED_LEVELING)
+        draw_mesh_point();
+      #else
+        const float v = current_position.z;
+        MenuEditItemBase::draw_edit_screen(GET_TEXT_F(MSG_MOVE_Z), ftostr43sign(v + (v < 0 ? -0.0001f : 0.0001f), '+'));
+      #endif
     }
   }
 
@@ -140,7 +235,11 @@
     if (ui.should_draw()) {
       char msg[10];
       sprintf_P(msg, PSTR("%i / %u"), int(manual_probe_index + 1), total_probe_points);
-      MenuEditItemBase::draw_edit_screen(GET_TEXT_F(MSG_LEVEL_BED_NEXT_POINT), msg);
+      #ifdef GHOST5_MENU
+        Ghost5::Service::message("Сетка стола", imgGhostMove, "Переход к точке", msg);
+      #else
+        MenuEditItemBase::draw_edit_screen(GET_TEXT_F(MSG_LEVEL_BED_NEXT_POINT), msg);
+      #endif
     }
     ui.refresh(LCDVIEW_CALL_NO_REDRAW);
     if (!ui.wait_for_move) ui.goto_screen(_lcd_level_bed_get_z);
@@ -166,14 +265,28 @@
   //         Move to the first probe position
   //
   void _lcd_level_bed_homing_done() {
+    #ifdef GHOST5_MESH
+      if (mesh_job_pending()) return cancel_mesh();
+    #endif
     if (ui.should_draw()) {
-      MenuItem_static::draw(1, GET_TEXT_F(MSG_LEVEL_BED_WAITING));
-      // Color UI needs a control to detect a touch
-      #if BOTH(TOUCH_SCREEN, HAS_GRAPHICAL_TFT)
-        touch.add_control(CLICK, 0, 0, TFT_WIDTH, TFT_HEIGHT);
+      #ifdef GHOST5_MENU
+        Ghost5::Service::message("Сетка стола", imgGhostLevel, "Парковка завершена", "Подложите бумагу под сопло");
+        Ghost5::control(12, 256, 456, 52, "Начать", CLICK, 0, COLOR_MENU_VALUE);
+      #else
+        MenuItem_static::draw(1, GET_TEXT_F(MSG_LEVEL_BED_WAITING));
+        #if BOTH(TOUCH_SCREEN, HAS_GRAPHICAL_TFT)
+          touch.add_control(CLICK, 0, 0, TFT_WIDTH, TFT_HEIGHT);
+        #endif
       #endif
     }
     if (ui.use_click()) {
+      #ifdef GHOST5_MESH
+        memcpy(saved_mesh, bedlevel.z_values, sizeof(saved_mesh));
+        saved_offset = bedlevel.z_offset;
+        saved_leveling = planner.leveling_active;
+        set_bed_leveling_enabled(false);
+        probing = true;
+      #endif
       manual_probe_index = 0;
       _lcd_level_goto_next_point();
     }
@@ -187,6 +300,18 @@
     if (all_axes_homed()) ui.goto_screen(_lcd_level_bed_homing_done);
   }
 
+  #ifdef GHOST5_MESH
+    // Runs between commands, including between a remote M23 and M24.
+    void Ghost5::service_mesh() {
+      const auto screen = ui.currentScreen;
+      if (screen == _lcd_level_bed_done && !ui.wait_for_move) probing = false;
+      const bool wizard = screen == _lcd_level_bed_homing || screen == _lcd_level_bed_homing_done
+                       || screen == _lcd_level_bed_moving || screen == _lcd_level_bed_get_z
+                       || screen == _lcd_level_bed_done;
+      if (wizard ? mesh_job_pending() : probing) cancel_mesh();
+    }
+  #endif
+
   #if ENABLED(PROBE_MANUALLY)
     extern bool g29_in_progress;
   #endif
@@ -195,6 +320,9 @@
   // Step 2: Continue Bed Leveling...
   //
   void _lcd_level_bed_continue() {
+    #ifdef GHOST5_MESH
+      if (mesh_job_pending()) return cancel_mesh();
+    #endif
     ui.defer_status_screen();
     set_all_unhomed();
     ui.goto_screen(_lcd_level_bed_homing);

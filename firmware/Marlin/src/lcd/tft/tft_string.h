@@ -147,6 +147,9 @@ class TFT_String {
     static void ltrim(const char character=' ');
     static void truncate(const uint8_t maxlen) { if (length > maxlen) { length = maxlen; eol(); } }
 
+    // Fit the converted display glyphs, keeping the final axis or filename suffix.
+    static void fit_width(uint16_t pixels);
+
     // Accessors
     static char *string() { return data; }
     static uint16_t width() { return span; }

@@ -32,7 +32,12 @@
 #include "../../sd/cardreader.h"
 
 void lcd_sd_updir() {
-  ui.encoderPosition = card.cdup() ? ENCODER_STEPS_PER_MENU_ITEM : 0;
+  #ifdef GHOST5_MENU
+    card.cdup();
+    ui.encoderPosition = 0;
+  #else
+    ui.encoderPosition = card.cdup() ? ENCODER_STEPS_PER_MENU_ITEM : 0;
+  #endif
   encoderTopLine = 0;
   ui.screen_changed = true;
   ui.refresh();
@@ -40,13 +45,13 @@ void lcd_sd_updir() {
 
 #if ENABLED(SD_REPRINT_LAST_SELECTED_FILE)
 
-  uint16_t sd_encoder_position = 0xFFFF;
-  int8_t sd_top_line, sd_items;
+  uint32_t sd_encoder_position = UINT32_MAX;
+  menu_index_t sd_top_line, sd_items;
 
   void MarlinUI::reselect_last_file() {
-    if (sd_encoder_position == 0xFFFF) return;
+    if (sd_encoder_position == UINT32_MAX) return;
     goto_screen(menu_media, sd_encoder_position, sd_top_line, sd_items);
-    sd_encoder_position = 0xFFFF;
+    sd_encoder_position = UINT32_MAX;
     defer_status_screen();
     TERN_(HAS_TOUCH_SLEEP, ui.wakeup_screen());
   }
@@ -98,7 +103,11 @@ class MenuItem_sdfolder : public MenuItem_sdbase {
     static void action(FSTR_P const, CardReader &theCard) {
       card.cd(theCard.filename);
       encoderTopLine = 0;
-      ui.encoderPosition = 2 * (ENCODER_STEPS_PER_MENU_ITEM);
+      #ifdef GHOST5_MENU
+        ui.encoderPosition = 0;
+      #else
+        ui.encoderPosition = 2 * (ENCODER_STEPS_PER_MENU_ITEM);
+      #endif
       ui.screen_changed = true;
       TERN_(HAS_MARLINUI_U8GLIB, ui.drawing_screen = false);
       ui.refresh();
@@ -126,8 +135,10 @@ void menu_media_filelist() {
       ACTION_ITEM(MSG_REFRESH, []{ encoderTopLine = 0; card.mount(); });
     #endif
   }
-  else if (card.isMounted())
-    ACTION_ITEM_F(F(LCD_STR_FOLDER " .."), lcd_sd_updir);
+  #ifndef GHOST5_MENU
+    else if (card.isMounted())
+      ACTION_ITEM_F(F(LCD_STR_FOLDER " .."), lcd_sd_updir);
+  #endif
 
   if (ui.should_draw()) for (uint16_t i = 0; i < fileCnt; i++) {
     if (_menuLineNr == _thisItemNr) {

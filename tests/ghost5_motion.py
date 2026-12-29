@@ -21,6 +21,9 @@ program = (Path(__file__).with_name("ghost5_motion.cpp")).read_text()
 handlers = (
     "namespace Ghost5 {\n"
     + section(controls, "  static bool job()", "  static void text(")
+    + "void movement() {}\n"
+    + section(controls, "  enum class Jog", "  static void jog_steps")
+    + "static void motor_options() {}\nstatic void manual_extruder() {}\n"
     + section(controls, "  enum Operation", "  static void operation_key")
     + section(controls, "  void service_filament()", "\n}\n#endif")
     + "\nvoid wizard() {}\n}\n"

@@ -33,7 +33,7 @@
 #ifdef TOUCH_TRAMMING
   #include "../../MarlinCore.h"
   #include "../../sd/cardreader.h"
-  #include "../tft/ghost5_ui.h"
+  #include "../tft/ghost5_service.h"
 #endif
 #include "../../module/motion.h"
 #include "../../module/planner.h"
@@ -324,8 +324,18 @@ static void _lcd_level_bed_corners_get_next_position() {
 
   #if ENABLED(TOUCH_TRAMMING)
     static_assert(!level_corners_3_points, "Touch tramming requires four corners");
+    static void tramming_result() {
+      if (!ui.should_draw()) return;
+      Ghost5::Service::message("Выравнивание углов", imgGhostServiceCheck, "Проверка завершена");
+      tft_string.set("Z ");
+      tft_string.add(ftostr52sp(current_position.z));
+      tft_string.add(" мм");
+      tft.add_text(tft_string.center(456), 126, 0xBE5A, tft_string);
+      Ghost5::Service::done(ui.goto_previous_screen_no_defer);
+    }
+
     static int8_t selected_point;
-    static bool tramming_active, finish_requested;
+    static bool tramming_active, finish_requested, show_result;
     static void tramming_screen();
     static void _lcd_level_bed_corners_homing();
 
@@ -344,6 +354,7 @@ static void _lcd_level_bed_corners_get_next_position() {
       }
       TERN_(HAS_LEVELING, set_bed_leveling_enabled(leveling_was_active));
       if (interrupted || job_requested()) ui.return_to_status();
+      else if (show_result && selected_point >= 0) ui.goto_screen(tramming_result);
       else ui.goto_previous_screen_no_defer();
     }
 
@@ -366,29 +377,57 @@ static void _lcd_level_bed_corners_get_next_position() {
     }
 
     static void finish_tramming() {
-      if (tramming_active && !planner.busy()) finish_requested = true;
+      if (tramming_active && !planner.busy()) show_result = finish_requested = true;
     }
 
     static void tramming_screen() {
-      if (!ui.should_draw()) return;
-      touch.clear();
-      using Ghost5::Style;
-      auto point = [](int x, int y, const char *label, int index, screenFunc_t action) {
-        Ghost5::button(x, y, 150, 60, label, action, selected_point == index ? Style::Selected : Style::Normal);
-      };
-      for (int i = 0; i < 4; ++i) {
-        const bool left = lco[i] == LF || lco[i] == LB;
-        const bool front = lco[i] == LF || lco[i] == RF;
+      using namespace Ghost5;
+      static bool moving;
+      const bool busy = planner.busy();
+      if (moving != busy) ui.refresh(LCDVIEW_REDRAW_NOW);
+      moving = busy;
+      if (ui.should_draw()) {
+        Service::heading("Выравнивание углов", busy ? nullptr : +[]{
+          if (tramming_active && !planner.busy()) finish_requested = true;
+        });
+        rounded_panel(12, 53, 456, 195, 0x1946);
+        for (int x = 28; x < 456; x += 40) tft.add_bar(x, 1, 1, 193, 0x21C9);
+        for (int y = 17; y < 195; y += 40) tft.add_bar(1, y, 454, 1, 0x21C9);
+        Service::center(456, 9, "Сзади", 0xBE5A);
+        Service::center(456, 154, "Спереди", 0xBE5A);
+        const auto point = [busy](int x, int y, const char *label, int index, screenFunc_t action) {
+          const bool active = selected_point == index;
+          const uint16_t bg = active ? COLOR_MENU_VALUE : COLOR_SELECTION_BG;
+          rounded_panel(x, y, 154, 52, bg);
+          sprite(8, 12, imgGhostMeshPoint, active ? COLOR_BACKGROUND : COLOR_MENU_VALUE, bg);
+          tft_string.set(label);
+          tft.add_text(36 + tft_string.center(110), 11, active ? COLOR_BACKGROUND : COLOR_MENU_TEXT, tft_string);
+          if (!busy) touch.add_control(BUTTON, x, y, 154, 52, (intptr_t)action);
+        };
         static const screenFunc_t actions[] = {
           []{ select_point(0); }, []{ select_point(1); },
           []{ select_point(2); }, []{ select_point(3); }
         };
-        const char *label = front ? (left ? "Пер. лев." : "Пер. прав.")
-                                  : (left ? "Зад. лев." : "Зад. прав.");
-        point(left ? 8 : 322, front ? 174 : 10, label, i, actions[i]);
+        for (int i = 0; i < 4; ++i) {
+          const bool left = lco[i] == LF || lco[i] == LB;
+          const bool front = lco[i] == LF || lco[i] == RF;
+          point(left ? 22 : 304, front ? 186 : 63, left ? "Левый" : "Правый", i, actions[i]);
+        }
+        point(163, 125, "Центр", center_index, []{ select_point(center_index); });
+        tft.canvas(12, 256, 224, 52);
+        tft.set_background(COLOR_BACKGROUND);
+        if (busy) Service::center(224, 11, "Перемещение");
+        else if (selected_point < 0) Service::center(224, 11, "Выберите точку");
+        else {
+          tft_string.set("Z ");
+          tft_string.add(ftostr52sp(BED_TRAMMING_HEIGHT));
+          tft_string.add(" мм");
+          tft.add_text(tft_string.center(224), 11, COLOR_MENU_TEXT, tft_string);
+        }
+        if (!busy) control(244, 256, 224, 52, "Готово", BUTTON, (intptr_t)finish_tramming, COLOR_MENU_VALUE);
+        else rounded_panel(244, 256, 224, 52, COLOR_SELECTION_BG);
       }
-      point(165, 92, "Центр", center_index, []{ select_point(center_index); });
-      Ghost5::button(165, 250, 150, 60, "Готово", finish_tramming, Style::Confirm);
+      if (busy) ui.refresh(LCDVIEW_CALL_NO_REDRAW);
     }
   #endif
 
@@ -431,7 +470,7 @@ void _lcd_level_bed_corners() {
       ui.goto_previous_screen_no_defer();
       return;
     }
-    finish_requested = false;
+    show_result = finish_requested = false;
     tramming_active = true;
   #endif
   ui.defer_status_screen();

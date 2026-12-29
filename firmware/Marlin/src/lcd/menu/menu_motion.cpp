@@ -38,6 +38,7 @@
 
 #include "menu_item.h"
 #include "menu_addon.h"
+#include "../tft/ghost5_controls.h"
 
 #include "../../module/motion.h"
 #include "../../gcode/parser.h" // for inch support
@@ -322,7 +323,7 @@ void menu_motion() {
   // Move Axis
   //
   if (TERN1(DELTA, all_axes_homed()))
-    SUBMENU(MSG_MOVE_AXIS, menu_move);
+    SUBMENU(MSG_MOVE_AXIS, TERN(GHOST5_CONTROLS, Ghost5::movement, menu_move));
 
   //
   // Auto Home
@@ -414,6 +415,11 @@ void menu_motion() {
   // Disable Steppers
   //
   GCODES_ITEM(MSG_DISABLE_STEPPERS, F("M84"));
+
+  // Keep the Marlin switch accessible when the touch panel replaces menu_move.
+  #if ALL(GHOST5_CONTROLS, HAS_SOFTWARE_ENDSTOPS, SOFT_ENDSTOPS_MENU_ITEM)
+    EDIT_ITEM(bool, MSG_LCD_SOFT_ENDSTOPS, &soft_endstop._enabled);
+  #endif
 
   END_MENU();
 }

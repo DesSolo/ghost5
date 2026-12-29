@@ -27,7 +27,21 @@
 
 #include "limits.h"
 
-extern int8_t encoderLine, encoderTopLine, screen_items;
+extern menu_index_t encoderLine, encoderTopLine, screen_items;
+
+#if ALL(HAS_UI_480x320, TOUCH_SCREEN, SINGLE_TOUCH_NAVIGATION) && defined(MKS_WIFI)
+  #define GHOST5_MENU
+  namespace Ghost5 {
+    constexpr uint8_t rows = 4;
+    extern bool list_active;
+    extern uint8_t edit_step;
+    void begin_list();
+    void navigation();
+  }
+  #define MENU_VISIBLE_ROWS (Ghost5::list_active ? Ghost5::rows : LCD_HEIGHT)
+#else
+  #define MENU_VISIBLE_ROWS LCD_HEIGHT
+#endif
 
 void scroll_screen(const uint8_t limit, const bool is_menu);
 
@@ -172,6 +186,10 @@ class MenuEditItemBase : public MenuItemBase {
       const screenFunc_t cb,  // Callback after edit
       const bool le           // Flag to call cb() during editing
     );
+    #ifdef GHOST5_MENU
+      static int32_t initialEditValue;
+      static void draw_numeric_editor(strfunc_t);
+    #endif
     static void edit_screen(strfunc_t, loadfunc_t); // Edit value handler
   public:
     // Implementation-specific:

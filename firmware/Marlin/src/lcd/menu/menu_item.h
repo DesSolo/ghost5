@@ -227,9 +227,9 @@ class MenuItem_bool : public MenuEditItemBase {
  */
 #define SCREEN_OR_MENU_LOOP(IS_MENU)                    \
   scroll_screen(IS_MENU ? 1 : LCD_HEIGHT, IS_MENU);     \
-  int8_t _menuLineNr = encoderTopLine, _thisItemNr = 0; \
+  menu_index_t _menuLineNr = encoderTopLine, _thisItemNr = 0; \
   bool _skipStatic = IS_MENU; UNUSED(_thisItemNr);      \
-  for (int8_t _lcdLineNr = 0; _lcdLineNr < LCD_HEIGHT; _lcdLineNr++, _menuLineNr++) { \
+  for (int8_t _lcdLineNr = 0; _lcdLineNr < MENU_VISIBLE_ROWS; _lcdLineNr++, _menuLineNr++) { \
     _thisItemNr = 0
 
 /**
@@ -404,7 +404,7 @@ class MenuItem_bool : public MenuEditItemBase {
 
 // Predefined menu item types //
 
-#if DISABLED(DISABLE_ENCODER)
+#if DISABLED(DISABLE_ENCODER) && !defined(GHOST5_MENU)
   #define BACK_ITEM_F(FLABEL)                            MENU_ITEM_F(back, FLABEL)
   #define BACK_ITEM(LABEL)                                 MENU_ITEM(back, LABEL)
 #else

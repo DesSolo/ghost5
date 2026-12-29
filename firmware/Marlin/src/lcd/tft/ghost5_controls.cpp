@@ -2,8 +2,9 @@
 
 #ifdef GHOST5_CONTROLS
 
-#include "ghost5_ui.h"
+#include "ghost5_service.h"
 #include "../marlinui.h"
+#include "../../libs/numtostr.h"
 #include "../../MarlinCore.h"
 #include "../../module/temperature.h"
 #include "../../module/motion.h"
@@ -33,6 +34,7 @@ namespace Ghost5 {
 
   static void text(int w, int y, const char *str, uint16_t color = ink) {
     tft_string.set(str);
+    tft_string.fit_width(w - 8);
     tft.add_text(tft_string.center(w), y, color, tft_string);
   }
 
@@ -45,21 +47,45 @@ namespace Ghost5 {
 
   static void title(const char *str) {
     touch.clear();
-    key(12, 4, 104, 44, "Назад", ui.goto_previous_screen);
+    back_button(ui.goto_previous_screen);
     tft.canvas(120, 0, 348, 52);
     tft.set_background(COLOR_BACKGROUND);
     tft_string.set(str);
+    tft_string.fit_width(344);
     tft.add_text(348 - tft_string.width(), 11, ink, tft_string);
   }
 
-  enum Field : uint8_t { Nozzle, Bed, Rate, Fan, ProfileNozzle, ProfileBed };
+  enum Field : uint8_t { Nozzle, Bed, Rate, Flow, Fan, ProfileNozzle, ProfileBed };
   static Field field;
-  static int16_t original, draft, increment;
-  static bool editing_job;
+  static uint8_t flow_extruder;
+  static int16_t original, draft;
+  enum class EditPhase : uint8_t { Idle, Selected, Printing, Paused, Transfer, Stopping };
+  static EditPhase editing_phase;
+
+  static EditPhase edit_phase() {
+    if (card.flag.abort_sd_printing) return EditPhase::Stopping;
+    if (card.flag.saving || card.flag.logging) return EditPhase::Transfer;
+    if (print_job_timer.isPaused()) return EditPhase::Paused;
+    if (printingIsActive()) return EditPhase::Printing;
+    return job() ? EditPhase::Selected : EditPhase::Idle;
+  }
+
+  static int field_value(Field what) {
+    switch (what) {
+      case Nozzle: return thermalManager.degTargetHotend(0);
+      case Bed: return thermalManager.degTargetBed();
+      case Rate: return feedrate_percentage;
+      case Flow: return planner.flow_percentage[flow_extruder];
+      case Fan: return (thermalManager.fan_speed[0] * 100U + 127) / 255;
+      case ProfileNozzle: return preset(material).hotend_temp;
+      case ProfileBed: return preset(material).bed_temp;
+    }
+    return 0;
+  }
 
   static int limit() {
     switch (field) {
-      case Rate: return 999;
+      case Rate: case Flow: return 999;
       case Fan: return 100;
       case Bed: case ProfileBed: return BED_MAX_TARGET;
       default: return thermalManager.hotend_max_target(0);
@@ -67,7 +93,7 @@ namespace Ghost5 {
   }
 
   static int minimum() {
-    if (field == Rate) return 10;
+    if (field == Rate || field == Flow) return 10;
     if (field == ProfileNozzle) return _MAX(EXTRUDE_MINTEMP, thermalManager.extrude_min_temp);
     return 0;
   }
@@ -78,12 +104,15 @@ namespace Ghost5 {
   }
 
   static void apply() {
-    if (editing_job != job()) { ui.return_to_status(); return; }
+    if (editing_phase != edit_phase() || original != field_value(field)
+        || (field == Flow && flow_extruder != active_extruder))
+      return ui.return_to_status();
     change(0);
     switch (field) {
       case Nozzle: thermalManager.setTargetHotend(draft, 0); break;
       case Bed: thermalManager.setTargetBed(draft); break;
       case Rate: feedrate_percentage = draft; break;
+      case Flow: planner.set_flow(flow_extruder, draft); break;
       case Fan: thermalManager.set_fan_speed(0, (draft * 255 + 50) / 100); break;
       case ProfileNozzle: preset(material).hotend_temp = draft; break;
       case ProfileBed: preset(material).bed_temp = draft; break;
@@ -93,44 +122,28 @@ namespace Ghost5 {
 
   static void editor() {
     if (!ui.should_draw()) return;
-    touch.clear();
-    char buf[48];
-    const char *label = field == Rate ? "Скорость" : field == Fan ? "Обдув"
+    const char *label = field == Rate ? "Скорость" : field == Flow ? "Поток" : field == Fan ? "Обдув"
                       : field == Bed || field == ProfileBed ? "Стол" : "Сопло";
-    const char *unit = field == Rate || field == Fan ? "%" : LCD_STR_DEGREE "C";
-    snprintf(buf, sizeof(buf), "%s   Было %d %s", label, original, unit);
-    tft.canvas(0, 0, 480, 52);
-    tft.set_background(COLOR_BACKGROUND);
-    text(480, 11, buf);
-    key(12, 62, 96, 93, "-", []{ change(-increment); });
-    key(372, 62, 96, 93, "+", []{ change(increment); });
-    snprintf(buf, sizeof(buf), "%d %s", draft, unit);
-    tft.canvas(108, 62, 264, 93);
-    tft.set_background(COLOR_BACKGROUND);
-    text(264, 31, buf, accent);
-    const auto step = [](int x, int n, screenFunc_t cb) {
-      char s[10];
-      snprintf(s, sizeof(s), "+/- %d", n);
-      key(x, 173, 146, 57, s, cb, increment == n ? accent : panel, increment == n ? COLOR_BACKGROUND : ink);
-    };
-    step(12, 1, []{ increment = 1; ui.refresh(); });
-    step(167, 5, []{ increment = 5; ui.refresh(); });
-    step(322, 10, []{ increment = 10; ui.refresh(); });
-    key(12, 246, 224, 62, "Отмена", ui.goto_previous_screen);
-    key(244, 246, 224, 62, "Применить", apply, accent, COLOR_BACKGROUND);
+    const char *unit = field == Rate || field == Flow || field == Fan ? "%" : LCD_STR_DEGREE "C";
+    char value[16], before[16];
+    snprintf(value, sizeof(value), "%d %s", draft, unit);
+    snprintf(before, sizeof(before), "%d %s", original, unit);
+    tft_string.set(label);
+    numeric_editor(value, before, false, []{ change(-edit_step); }, []{ change(edit_step); }, apply);
   }
 
-  static void edit(Field what, int n) {
+  static void edit(Field what) {
     field = what;
-    original = draft = n;
-    increment = 5;
-    editing_job = job();
+    original = draft = field_value(what);
+    edit_step = 1;
+    editing_phase = edit_phase();
     push(editor);
   }
-  void edit_nozzle() { edit(Nozzle, thermalManager.degTargetHotend(0)); }
-  void edit_bed() { edit(Bed, thermalManager.degTargetBed()); }
-  void edit_speed() { edit(Rate, feedrate_percentage); }
-  void edit_fan() { edit(Fan, (thermalManager.fan_speed[0] * 100U + 127) / 255); }
+  void edit_nozzle() { edit(Nozzle); }
+  void edit_bed() { edit(Bed); }
+  void edit_speed() { edit(Rate); }
+  void edit_flow() { flow_extruder = active_extruder; edit(Flow); }
+  void edit_fan() { edit(Fan); }
 
   static void choose(uint8_t i) {
     if (job() || !IsRunning()) return;
@@ -170,13 +183,13 @@ namespace Ghost5 {
       snprintf(buf, sizeof(buf), "%s %d" LCD_STR_DEGREE "C", i ? "Стол" : "Сопло",
                i ? preset(material).bed_temp : preset(material).hotend_temp);
       key(12 + i * 232, 119, 224, 88, buf, i
-          ? +[]{ edit(ProfileBed, preset(material).bed_temp); }
-          : +[]{ edit(ProfileNozzle, preset(material).hotend_temp); });
+          ? +[]{ edit(ProfileBed); }
+          : +[]{ edit(ProfileNozzle); });
     }
     key(12, 225, 456, 83, "Готово", ui.goto_previous_screen, accent, COLOR_BACKGROUND);
   }
 
-  static bool refresh_temperature() {
+  static bool refresh_idle_panel() {
     static millis_t next;
     if (job()) { ui.return_to_status(); return false; }
     const millis_t now = millis();
@@ -187,7 +200,7 @@ namespace Ghost5 {
   }
 
   void heating() {
-    if (!refresh_temperature()) return;
+    if (!refresh_idle_panel()) return;
     title("Нагрев");
     for (int i = 0; i < 2; ++i) {
       const int actual = i ? thermalManager.wholeDegBed() : thermalManager.wholeDegHotend(0);
@@ -207,6 +220,260 @@ namespace Ghost5 {
       if (!job()) { thermalManager.setTargetHotend(0, 0); thermalManager.setTargetBed(0); ui.refresh(); }
     });
     key(244, 247, 224, 61, "Профили", []{ push(profiles); });
+  }
+
+  // Touch callbacks only request a move. Dispatch in loop(), outside idle()
+  // so a tap during G28 or another blocking command cannot re-enter motion.
+  enum class Jog : uint8_t { None, Home, Center, Disable, Left, Right, Rear, Front, Up, Down, Feed, Retract };
+  static Jog pending_jog;
+  static Jog command_in_progress = Jog::None;
+  static uint8_t axis_step = 1, extruder_step = 1;
+  static int32_t net_feed;
+  static constexpr float distances[] = { 0.1f, 1, 10 };
+  static constexpr int lengths[] = { 1, 5, 10 };
+
+  static void motor_options();
+  static void manual_extruder();
+
+  static bool jog_ready() {
+    return IsRunning() && !job() && !queue.has_commands_queued() && !planner.busy();
+  }
+
+  static bool extrusion_ready() {
+    return thermalManager.wholeDegHotend(0) >= _MAX(EXTRUDE_MINTEMP, thermalManager.extrude_min_temp)
+        && !thermalManager.tooColdToExtrude(0) && planner.e_factor[0] > 0;
+  }
+
+  static void request_jog(Jog action) {
+    if (command_in_progress == Jog::None && pending_jog == Jog::None && jog_ready()) pending_jog = action;
+  }
+
+  static float bounded(AxisEnum axis, float value) {
+    constexpr float lo[] = { X_MIN_POS, Y_MIN_POS, Z_MIN_POS };
+    constexpr float hi[] = { X_MAX_POS, Y_MAX_POS, Z_MAX_POS };
+    float lower, upper;
+    soft_endstop.get_manual_axis_limits(axis, lower, upper);
+    lower = _MAX(lower, lo[axis]);
+    upper = _MIN(upper, hi[axis]);
+    return lower <= upper ? constrain(value, lower, upper) : current_position[axis];
+  }
+
+  static bool move_to(const xyze_pos_t &point, AxisEnum axis) {
+    if (!planner.buffer_line(point, manual_feedrate_mm_s[axis])) return false;
+    current_position = point;
+    return true;
+  }
+
+  static void jog_axis(AxisEnum axis, int direction) {
+    xyze_pos_t point = current_position;
+    const float step_mm = distances[axis_step];
+    point[axis] = bounded(axis, point[axis] + direction * step_mm);
+    if ((point[axis] - current_position[axis]) * direction > 0) move_to(point, axis);
+  }
+
+  static void center_bed() {
+    xyze_pos_t point = current_position;
+    if (point.z < BED_TRAMMING_Z_HOP) {
+      point.z = bounded(Z_AXIS, BED_TRAMMING_Z_HOP);
+      if (point.z < BED_TRAMMING_Z_HOP || !move_to(point, Z_AXIS)) return;
+    }
+    point.x = bounded(X_AXIS, X_CENTER);
+    point.y = bounded(Y_AXIS, Y_CENTER);
+    move_to(point, X_AXIS);
+  }
+
+  static void jog_extruder(int direction) {
+    if (!extrusion_ready()) return;
+    const int mm = direction * lengths[extruder_step];
+    xyze_pos_t point = current_position;
+    point.e += mm / planner.e_factor[0];
+    TERN_(HAS_FILAMENT_SENSOR, runout.reset());
+    if (planner.buffer_line(point, manual_feedrate_mm_s.e)) {
+      // Marlin appends a position sync block behind the extrusion. Preserve
+      // the print's absolute E coordinate without blocking the touch screen.
+      sync_plan_position_e();
+      net_feed += mm;
+    }
+  }
+
+  void service_jog() {
+    if (command_in_progress != Jog::None) {
+      // queue.advance() executed our injected G28 / M84 on the previous loop.
+      command_in_progress = Jog::None;
+      if (ui.currentScreen == movement) ui.clear_lcd();
+      ui.refresh();
+    }
+    const Jog action = pending_jog;
+    pending_jog = Jog::None;
+    if (action == Jog::None || !jog_ready()) return;
+    const bool options = ui.currentScreen == motor_options;
+    if (action == Jog::Feed || action == Jog::Retract) {
+      if (ui.currentScreen == manual_extruder) jog_extruder(action == Jog::Feed ? 1 : -1);
+    }
+    else if (action == Jog::Home || action == Jog::Disable) {
+      if (!options && ui.currentScreen != movement) return;
+      command_in_progress = action;
+      if (options) ui.goto_previous_screen();
+      touch.clear();
+      if (action == Jog::Home) queue.inject_P(G28_STR);
+      else queue.inject(F("M84"));
+    }
+    else if (all_axes_trusted()) {
+      if (action == Jog::Center && options) {
+        center_bed();
+        ui.goto_previous_screen();
+      }
+      else if (ui.currentScreen == movement) {
+        switch (action) {
+          case Jog::Left:  jog_axis(X_AXIS, -1); break;
+          case Jog::Right: jog_axis(X_AXIS,  1); break;
+          case Jog::Rear:  jog_axis(Y_AXIS,  1); break;
+          case Jog::Front: jog_axis(Y_AXIS, -1); break;
+          case Jog::Up:    jog_axis(Z_AXIS, -1); break;
+          case Jog::Down:  jog_axis(Z_AXIS,  1); break;
+          default: break;
+        }
+      }
+    }
+    ui.refresh();
+  }
+
+  static void jog_steps(bool e) {
+    tft.canvas(12, 260, 68, 48);
+    tft.set_background(COLOR_BACKGROUND);
+    sprite(0, 12, imgGhostJogStep, 0xBE5A);
+    static const screenFunc_t axes[] = {
+      []{ axis_step = 0; ui.refresh(); }, []{ axis_step = 1; ui.refresh(); },
+      []{ axis_step = 2; ui.refresh(); }
+    };
+    static const screenFunc_t extrusion[] = {
+      []{ extruder_step = 0; ui.refresh(); }, []{ extruder_step = 1; ui.refresh(); },
+      []{ extruder_step = 2; ui.refresh(); }
+    };
+    static const char * const scale[] = { "0,1", "1", "10" };
+    for (uint8_t i = 0; i < 3; ++i) {
+      const bool selected = i == (e ? extruder_step : axis_step);
+      constexpr int w = 122;
+      char number[5];
+      if (e) itoa(lengths[i], number, 10);
+      key(84 + i * (w + 8), 260, w, 48, e ? number : scale[i], e ? extrusion[i] : axes[i],
+          selected ? accent : panel, selected ? COLOR_BACKGROUND : ink);
+    }
+  }
+
+  static void jog_key(int x, int y, const char *label, MarlinImage arrow, screenFunc_t action) {
+    rounded_panel(x, y, 98, 47, panel);
+    const bool right = arrow == imgGhostJogRight;
+    sprite(right ? 61 : 12, 11, arrow, accent, panel);
+    tft.add_text(right ? 15 : 45, 8, ink, label);
+    touch.add_control(BUTTON, x, y, 98, 47, (intptr_t)action);
+  }
+
+  static void table_key(int y, bool up, screenFunc_t action) {
+    rounded_panel(323, y, 145, 74, panel);
+    sprite(39, 10, up ? imgGhostJogUp : imgGhostJogDown, accent, panel);
+    tft.add_text(72, 6, ink, up ? "Z-" : "Z+");
+    sprite(24, 40, up ? imgGhostTableUp : imgGhostTableDown, 0xBE5A, panel);
+    touch.add_control(BUTTON, 323, y, 145, 74, (intptr_t)action);
+  }
+
+  void movement() {
+    if (!refresh_idle_panel()) return;
+    touch.clear();
+    if (command_in_progress != Jog::None) {
+      tft.canvas(0, 0, 480, 320);
+      tft.set_background(COLOR_BACKGROUND);
+      if (command_in_progress == Jog::Home) Service::homing();
+      else Service::message("Движение", imgGhostMove, "Отключение моторов");
+      return;
+    }
+    back_button(ui.goto_previous_screen);
+    tft.canvas(116, 0, 220, 52);
+    tft.set_background(COLOR_BACKGROUND);
+    sprite(54, 14, imgGhostLabel2, ink);
+    rounded_panel(336, 5, 132, 43, panel);
+    sprite(6, 9, imgGhostJogTool, accent, panel);
+    sprite(98, 5, imgGhostSpool, accent, panel);
+    touch.add_control(BUTTON, 336, 5, 132, 43, (intptr_t)+[]{
+      net_feed = 0;
+      push(manual_extruder);
+    });
+    rounded_panel(12, 53, 456, 38, 0x1946);
+    for (uint8_t i = 0; i < 3; ++i) {
+      const AxisEnum axis = AxisEnum(i);
+      tft.add_text(16 + i * 152, 4, accent, i == 0 ? "X" : i == 1 ? "Y" : "Z");
+      tft_string.set(axis_should_home(axis) ? "-" : ftostr52sp(ui.manual_move.axis_value(axis)));
+      tft_string.trim();
+      tft.add_text(44 + i * 152, 4, ink, tft_string, 104);
+    }
+    // Clear the cross-shaped area when the axes lose their position.
+    static bool was_trusted;
+    const bool trusted = all_axes_trusted();
+    if (trusted != was_trusted) {
+      tft.canvas(0, 94, 480, 162);
+      tft.set_background(COLOR_BACKGROUND);
+      was_trusted = trusted;
+    }
+    if (!trusted)
+      key(12, 99, 456, 153, "Выполнить парковку XYZ", []{ request_jog(Jog::Home); }, accent, COLOR_BACKGROUND);
+    else {
+      jog_key(116, 99, "Y+", imgGhostJogUp, []{ request_jog(Jog::Rear); });
+      jog_key(12, 152, "X-", imgGhostJogLeft, []{ request_jog(Jog::Left); });
+      jog_key(220, 152, "X+", imgGhostJogRight, []{ request_jog(Jog::Right); });
+      jog_key(116, 205, "Y-", imgGhostJogDown, []{ request_jog(Jog::Front); });
+      rounded_panel(116, 152, 98, 47, 0x1A08);
+      sprite(35, 9, imgGhostJogHome, accent, 0x1A08);
+      touch.add_control(BUTTON, 116, 152, 98, 47, (intptr_t)+[]{ push(motor_options); });
+      table_key(99, true, []{ request_jog(Jog::Up); });
+      table_key(178, false, []{ request_jog(Jog::Down); });
+    }
+    jog_steps(false);
+  }
+
+  static void motor_options() {
+    if (!refresh_idle_panel()) return;
+    title("Парковка и моторы");
+    option(0, imgGhostHomeAll, []{ request_jog(Jog::Home); }, true, accent);
+    option(2, imgGhostCenterBed, all_axes_trusted() ? +[]{ request_jog(Jog::Center); } : nullptr, true);
+    option(4, imgGhostMotorsOff, []{ request_jog(Jog::Disable); }, true, COLOR_CONTROL_CANCEL);
+  }
+
+  static void manual_extruder() {
+    if (!refresh_idle_panel()) return;
+    title("Экструдер");
+    const bool hot = extrusion_ready();
+    const int temp = thermalManager.wholeDegHotend(0), target = thermalManager.degTargetHotend(0);
+    char buf[64];
+    snprintf(buf, sizeof(buf), "Сопло  %d / %d" LCD_STR_DEGREE "C", temp, target);
+    key(12, 53, 456, 56, buf, nullptr);
+    const bool enabled = hot && !planner.busy();
+    for (int i = 0; i < 2; ++i) {
+      const int x = i ? 322 : 12;
+      rounded_panel(x, 117, 146, 72, i && enabled ? accent : panel);
+      sprite(i ? 29 : 25, 24, i ? imgGhostFeedE : imgGhostRetractE,
+             enabled ? (i ? COLOR_BACKGROUND : ink) : COLOR_CONTROL_DISABLED, i && enabled ? accent : panel);
+      if (enabled) touch.add_control(BUTTON, x, 117, 146, 72, (intptr_t)(i
+          ? +[]{ request_jog(Jog::Feed); } : +[]{ request_jog(Jog::Retract); }));
+    }
+    snprintf(buf, sizeof(buf), "%+ld мм", (long)net_feed);
+    tft.canvas(158, 117, 164, 72);
+    tft.set_background(COLOR_BACKGROUND);
+    text(164, 20, buf);
+    const int desired = preset(material).hotend_temp;
+    const bool heating_now = target >= _MAX(EXTRUDE_MINTEMP, thermalManager.extrude_min_temp);
+    if (heating_now) strcpy(buf, "Охладить");
+    else snprintf(buf, sizeof(buf), "Нагреть до %d" LCD_STR_DEGREE "C  %s", desired, name(material));
+    key(12, 197, 456, 55, buf, []{
+      if (!IsRunning() || job()) return;
+      const int threshold = _MAX(EXTRUDE_MINTEMP, thermalManager.extrude_min_temp);
+      const int old = thermalManager.degTargetHotend(0);
+      if (old >= threshold) thermalManager.setTargetHotend(0, 0);
+      else if (preset(material).hotend_temp >= threshold)
+        thermalManager.setTargetHotend(preset(material).hotend_temp, 0);
+      else push(heating);
+      ui.refresh();
+    }, heating_now ? panel : accent, heating_now ? ink : COLOR_BACKGROUND);
+    jog_steps(true);
   }
 
   enum Operation : uint8_t { Load, Unload, Swap };
@@ -276,7 +543,7 @@ namespace Ghost5 {
   }
 
   void filament() {
-    if (!refresh_temperature()) return;
+    if (!refresh_idle_panel()) return;
     title("Филамент");
     materials(53, false);
     char buf[40];

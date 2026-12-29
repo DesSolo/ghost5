@@ -1,0 +1,55 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ghost 5 · Меню Marlin</title>
+<style>
+body{margin:0;font:15px Arial,sans-serif;color:var(--foreground,#627382)}main{max-width:480px;margin:auto;container-type:inline-size}
+button{color:inherit;border:0;background:none;font:inherit;cursor:pointer;touch-action:manipulation;padding:0}
+nav{display:flex;justify-content:space-between;margin-bottom:2.5cqw;font-size:3.3cqw}
+nav button{padding:2cqw 1cqw;border-bottom:2px solid transparent}nav .active{border-color:#38baa7;font-weight:bold}
+section{box-sizing:border-box;height:66.667cqw;background:#101820;color:#f6fafc;padding:0 2.5cqw 2.5cqw;font-size:3.85cqw;font-variant-numeric:tabular-nums;--mint:#61e0ca}
+header,section button,footer,.dial,.steps{display:flex;align-items:center;gap:1.7cqw}
+header{height:11cqw;justify-content:space-between;font-weight:bold;font-size:4.15cqw}
+section button{border-radius:1.65cqw;background:#223340;justify-content:center;height:100%;font-weight:600}
+header button{background:none;font-size:3.7cqw;padding-right:2cqw}
+svg{width:5.4cqw;height:5.4cqw;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--mint)}
+article{display:flex;flex-direction:column;gap:1.55cqw;height:53.125cqw}
+.item{flex:1;justify-content:start;padding:0 2.7cqw;font-weight:500;gap:2.6cqw}
+.item b{margin-left:auto;color:var(--mint);font-size:4.2cqw}.item svg:last-child{width:4cqw;color:#9eb4c3}
+footer,.steps{height:11cqw}footer button,.steps button{flex:1}
+small{font-size:3.45cqw;color:#b8cbd7}footer small{min-width:16cqw;text-align:center}
+button:disabled{opacity:.36;cursor:default}.primary,section button:active:not(:disabled){background:var(--mint);color:#102129}.primary svg,button:active svg{color:inherit}
+.dial{flex:1;justify-content:space-between}.dial button{width:19cqw;height:18cqw;font-size:8cqw}.dial strong{font-size:9cqw}.dial div{text-align:center}.dial small{display:block;margin-top:1cqw}
+.steps{margin-bottom:1cqw}.steps small{margin-right:1cqw}
+.message{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2cqw}.message svg{width:10cqw;height:10cqw}.message strong{font-size:5.2cqw}
+.warn{background:#ff998b;color:#281616}.warnicon svg,.stop{color:#ff998b}
+p{text-align:center;font-size:3cqw;margin:2.5cqw 0 0}
+</style>
+<main><nav></nav><section><header></header><article></article></section><p>Ghost 5 · 480 × 320 · Симуляция без подключения к принтеру</p></main>
+<script>
+const $=s=>document.querySelector(s),h=$('header'),a=$('article'),nav=$('nav')
+const paths={back:'M20 12H4l7-7M4 12l7 7',right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',nozzle:'M6 3h12v8l-4 5h-4l-4-5zM6 8h12M12 16v4',bed:'M2 16h20M5 20h14M6 12c-4-4 4-5 0-9M12 12c-4-4 4-5 0-9M18 12c-4-4 4-5 0-9',speed:'M3 18a10 10 0 1 1 18 0H3M12 14l5-6M6 12h1M12 6v1',fan:'M12 10C4 3 19-2 15 7l-2 4C21 3 26 18 17 15l-4-2C21 21 6 26 9 17l2-4C3 21-2 6 7 9l4 2M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',flow:'M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2zM9 15l2 2',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h4',folder:'M2 6V4h8l2 3h10v13H2z',check:'M4 12l5 5L20 6',stop:'M4 4h16v16H4z',printer:'M5 8V3h14v5M5 17H2V9h20v8h-3M5 14h14v7H5zM18 11h1'}
+const icon=id=>'<svg viewBox="0 0 24 24"><path d="'+paths[id]+'"/></svg>'
+function key(parent,label,fn,cls=''){let b=document.createElement('button');b.innerHTML=label;b.onclick=fn;b.className=cls;parent.append(b);return b}
+function screen(tab,title,back){[...nav.children].forEach((b,i)=>b.className=i===tab?'active':'');h.innerHTML=a.innerHTML='';key(h,icon('back')+'Назад',back);h.insertAdjacentHTML('beforeend','<span>'+title+'</span>')}
+function bar(cls=''){let f=document.createElement('footer');f.className=cls;a.append(f);return f}
+const fields=[['Сопло','nozzle',235,'°C',260],['Стол','bed',80,'°C',110],['Скорость печати','speed',100,'%',200],['Обдув','fan',35,'%',100],['Поток','flow',100,'%',200]]
+let file='Корпус.gcode'
+function home(){screen(-1,'Ghost 5',()=>list());[['Настроить печать','speed',()=>list()],['Файлы на SD','folder',()=>files()],['Остановить печать','stop',stop]].forEach(([name,id,fn])=>item(id,name,'',fn))}
+function item(id,name,val,fn){key(a,icon(id)+name+'<b>'+val+'</b>'+icon('right'),fn,'item')}
+function pager(page,go){let f=bar();key(f,icon('left'),()=>go(0)).disabled=!page;f.insertAdjacentHTML('beforeend','<small>'+(page+1)+' / 2</small>');key(f,icon('right'),()=>go(1)).disabled=!!page}
+function list(page=0){screen(0,'Настроить печать',home);fields.slice(page*4,page*4+4).forEach(([name,id,v,u],i)=>item(id,name,v+' '+u,()=>edit(i+page*4)));if(page){key(a,'Остановить печать',stop,'stop').style.cssText='flex:1;height:auto';a.insertAdjacentHTML('beforeend','<div style="flex:2;margin-bottom:1.55cqw"></div>')}pager(page,list)}
+function edit(i=0,v=fields[i][2],step=1){let [name,id,old,u,max]=fields[i],back=()=>list(i>>2)
+screen(1,name,back);a.innerHTML='<div class="dial"></div>';let d=a.firstChild
+key(d,'−',()=>edit(i,Math.max(i===2||i===4?10:0,v-step),step))
+d.insertAdjacentHTML('beforeend','<div><strong>'+v+' '+u+'</strong><small>Было '+old+' '+u+'</small></div>')
+key(d,'+',()=>edit(i,Math.min(max,v+step),step))
+let r=bar('steps');r.innerHTML='<small>Шаг, '+u+'</small>';[1,5,10].forEach(n=>key(r,n,()=>edit(i,v,n),n===step?'primary':''))
+let f=bar();key(f,'Отмена',back);key(f,icon('check')+'Применить',()=>{fields[i][2]=v;back()},'primary')}
+function dialog(title,id,msg,sub,action,back,ok,danger=false){screen(danger?2:3,title,back);a.innerHTML='<div class="message '+(danger?'warnicon':'')+'">'+icon(id)+'<strong>'+msg+'</strong><small>'+sub+'</small></div>';let f=bar();key(f,'Отмена',back);key(f,action,ok,danger?'warn':'primary')}
+function stop(){dialog('Управление печатью','stop','Остановить печать?',file+' · 64%','Остановить',()=>list(),()=>result('Печать остановлена',files),true)}
+function result(msg,back){screen(-1,'Ghost 5',()=>back());a.innerHTML='<div class="message">'+icon('check')+'<strong>'+msg+'</strong><small>'+file+'</small></div>';key(bar(),'Готово',()=>back(),'primary')}
+function files(folder=false){let back=()=>folder?files():home();screen(3,folder?'Детали':'Файлы на SD',back)
+let names=folder?['Крышка','Ручка','Зажим','Стойка']:['Корпус','Кронштейн','Калибровочный куб']
+if(!folder)item('folder','Детали','',()=>files(true))
+names.forEach(n=>item('file',n+'.gcode','',()=>dialog('Печать с SD','printer','Начать печать?',n+'.gcode','Начать',()=>files(folder),()=>{file=n+'.gcode';result('Печать начата',list)})))}
+;['Список','Редактор','Подтверждение','Файлы'].forEach((n,i)=>key(nav,n,()=>[list,edit,stop,files][i]()))
+list()
+</script></html>

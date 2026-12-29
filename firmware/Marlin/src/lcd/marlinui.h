@@ -190,6 +190,13 @@ typedef bool (*statusResetFunc_t)();
 //////////// MarlinUI Singleton ////////////
 ////////////////////////////////////////////
 
+// SD directories can contain up to 65535 entries, plus menu controls.
+#if ALL(HAS_UI_480x320, TOUCH_SCREEN, SINGLE_TOUCH_NAVIGATION) && defined(MKS_WIFI)
+  using menu_index_t = int32_t;
+#else
+  using menu_index_t = int8_t;
+#endif
+
 class MarlinUI;
 extern MarlinUI ui;
 
@@ -588,7 +595,7 @@ public:
 
     static screenFunc_t currentScreen;
     static bool screen_changed;
-    static void goto_screen(const screenFunc_t screen, const uint16_t encoder=0, const uint8_t top=0, const uint8_t items=0);
+    static void goto_screen(const screenFunc_t screen, const uint32_t encoder=0, const menu_index_t top=0, const menu_index_t items=0);
     static void push_current_screen();
 
     // goto_previous_screen and go_back may also be used as menu item callbacks

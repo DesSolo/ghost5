@@ -29,6 +29,9 @@
 #if BOTH(HAS_MARLINUI_MENU, ADVANCED_PAUSE_FEATURE)
 
 #include "menu_item.h"
+#ifdef GHOST5_MENU
+  #include "../tft/ghost5_service.h"
+#endif
 #include "../../module/temperature.h"
 #include "../../feature/pause.h"
 #include "../../gcode/queue.h"
@@ -270,6 +273,49 @@ void menu_pause_option() {
   END_MENU();
 }
 
+#ifdef GHOST5_MENU
+  // Keep the Marlin pause state machine in charge of heating, movement and M108.
+  static void pause_panel(const char *message, const char *action = nullptr) {
+    using namespace Ghost5;
+    static millis_t next_temp;
+    const millis_t now = millis();
+    if (ui.should_draw()) {
+      Service::heading(pause_mode == PAUSE_MODE_CHANGE_FILAMENT ? "Смена пластика" : FTOP(pause_header()));
+      tft.canvas(12, 108, 456, 140);
+      tft.set_background(COLOR_BACKGROUND);
+      sprite(206, 16, imgGhostServiceSpool, COLOR_MENU_VALUE);
+      Service::center(456, 82, message);
+      if (action) control(12, 256, 456, 52, action, RESUME_CONTINUE, 0, COLOR_MENU_VALUE);
+      next_temp = now;
+    }
+    if (ELAPSED(now, next_temp)) {
+      next_temp = now + 500;
+      rounded_panel(12, 53, 456, 48, 0x1946);
+      sprite(14, 12, imgGhostTherm, COLOR_MENU_VALUE, 0x1946);
+      tft_string.set("Сопло");
+      tft.add_text(48, 9, COLOR_MENU_TEXT, tft_string);
+      char buf[32];
+      snprintf(buf, sizeof(buf), "%d / %d " LCD_STR_DEGREE "C",
+               thermalManager.wholeDegHotend(hotend_status_extruder), thermalManager.degTargetHotend(hotend_status_extruder));
+      tft_string.set(buf);
+      tft.add_text(440 - tft_string.width(), 9, COLOR_MENU_VALUE, tft_string);
+    }
+    ui.refresh(LCDVIEW_CALL_NO_REDRAW);
+  }
+
+  static void lcd_pause_parking_message()  { pause_panel("Парковка сопла"); }
+  static void lcd_pause_changing_message() { pause_panel("Подготовка к смене пластика"); }
+  static void lcd_pause_unload_message()   { pause_panel("Выгрузка пластика"); }
+  static void lcd_pause_heating_message()  { pause_panel("Нагрев сопла"); }
+  static void lcd_pause_heat_message()     { pause_panel("Сопло остыло", "Нагреть"); }
+  static void lcd_pause_insert_message()   { pause_panel("Вставьте новую нить", "Продолжить"); }
+  static void lcd_pause_load_message()     { pause_panel("Подача пластика"); }
+  static void lcd_pause_waiting_message()  { pause_panel("Печать на паузе", "Продолжить"); }
+  static void lcd_pause_resume_message()   { pause_panel("Возобновление печати"); }
+  static void lcd_pause_purge_message() {
+    pause_panel("Продувка сопла", TERN(ADVANCED_PAUSE_CONTINUOUS_PURGE, "Завершить продувку", nullptr));
+  }
+#else
 //
 // ADVANCED_PAUSE_FEATURE message screens
 //
@@ -310,6 +356,8 @@ void lcd_pause_purge_message() {
     _lcd_pause_message(GET_TEXT_F(MSG_FILAMENT_CHANGE_PURGE));
   #endif
 }
+
+#endif
 
 FORCE_INLINE screenFunc_t ap_message_screen(const PauseMessage message) {
   switch (message) {

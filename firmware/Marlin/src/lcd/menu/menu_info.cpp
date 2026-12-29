@@ -29,6 +29,12 @@
 #if BOTH(HAS_MARLINUI_MENU, LCD_INFO_MENU)
 
 #include "menu_item.h"
+#ifdef GHOST5_MENU
+  // Use paged touch navigation without selecting or skipping read-only rows.
+  #define START_INFO() START_MENU(); _skipStatic = false
+#else
+  #define START_INFO() START_SCREEN()
+#endif
 
 #if HAS_GAMES
   #include "game/game.h"
@@ -51,7 +57,7 @@
 
     char buffer[21];
 
-    START_SCREEN();                                                                         // 12345678901234567890
+    START_INFO();                                                                         // 12345678901234567890
     VALUE_ITEM(MSG_INFO_PRINT_COUNT, i16tostr3left(stats.totalPrints), SS_LEFT);            // Print Count: 999
     VALUE_ITEM(MSG_INFO_COMPLETED_PRINTS, i16tostr3left(stats.finishedPrints), SS_LEFT);    // Completed  : 666
 
@@ -98,7 +104,7 @@
 void menu_info_thermistors() {
   if (ui.use_click()) return ui.go_back();
 
-  START_SCREEN();
+  START_INFO();
 
   #if HAS_EXTRUDERS
     #define THERMISTOR_ID TEMP_SENSOR_0
@@ -218,7 +224,7 @@ void menu_info_thermistors() {
 void menu_info_board() {
   if (ui.use_click()) return ui.go_back();
 
-  START_SCREEN();
+  START_INFO();
   STATIC_ITEM_F(F(BOARD_INFO_NAME), SS_DEFAULT|SS_INVERT);      // MyPrinterController
   #ifdef BOARD_WEBSITE_URL
     STATIC_ITEM_F(F(BOARD_WEBSITE_URL), SS_LEFT);               // www.my3dprinter.com
@@ -250,9 +256,16 @@ void menu_info_board() {
 
   void menu_info_printer() {
     if (ui.use_click()) return ui.go_back();
-    START_SCREEN();
-    STATIC_ITEM(MSG_MARLIN, SS_DEFAULT|SS_INVERT);                // Marlin
-    STATIC_ITEM_F(F(SHORT_BUILD_VERSION));                        // x.x.x-Branch
+    START_INFO();
+    #ifdef GHOST5_MENU
+      STATIC_ITEM_F(F("Модель"), SS_LEFT, "Flying Bear Ghost 5");
+      STATIC_ITEM_F(F("Плата"), SS_LEFT, "Robin Nano V1.2");
+      STATIC_ITEM_F(F("Прошивка"), SS_LEFT, "Marlin " SHORT_BUILD_VERSION);
+      STATIC_ITEM_F(F("Область, мм"), SS_LEFT, STRINGIFY(X_BED_SIZE) " x " STRINGIFY(Y_BED_SIZE) " x " STRINGIFY(Z_MAX_POS));
+    #else
+      STATIC_ITEM(MSG_MARLIN, SS_DEFAULT|SS_INVERT);                // Marlin
+      STATIC_ITEM_F(F(SHORT_BUILD_VERSION));                        // x.x.x-Branch
+    #endif
     STATIC_ITEM_F(F(STRING_DISTRIBUTION_DATE));                   // YYYY-MM-DD HH:MM
     STATIC_ITEM_F(F(MACHINE_NAME), SS_DEFAULT|SS_INVERT);         // My3DPrinter
     STATIC_ITEM_F(F(WEBSITE_URL));                                // www.my3dprinter.com

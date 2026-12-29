@@ -57,13 +57,13 @@ namespace Language_ru {
   #else
     LSTR MSG_KILL_SUBCALL_OVERFLOW          = _UxGT("Переполн. вызова");
   #endif
-  LSTR MSG_LCD_SOFT_ENDSTOPS                = _UxGT("Прогр. эндстопы");
+  LSTR MSG_LCD_SOFT_ENDSTOPS                = _UxGT("Лимиты перемещений");
   LSTR MSG_LCD_ENDSTOPS                     = _UxGT("Эндстопы"); // Max length 8 characters
   LSTR MSG_MAIN                             = _UxGT("Основное меню");
-  LSTR MSG_ADVANCED_SETTINGS                = _UxGT("Другие настройки");
-  LSTR MSG_CONFIGURATION                    = _UxGT("Конфигурация");
+  LSTR MSG_ADVANCED_SETTINGS                = _UxGT("Расширенные настройки");
+  LSTR MSG_CONFIGURATION                    = _UxGT("Настройки");
   LSTR MSG_RUN_AUTO_FILES                   = _UxGT("Автостарт");
-  LSTR MSG_DISABLE_STEPPERS                 = _UxGT("Выключить двигатели");
+  LSTR MSG_DISABLE_STEPPERS                 = _UxGT("Отключить моторы");
   LSTR MSG_DEBUG_MENU                       = _UxGT("Меню отладки");
   LSTR MSG_PROGRESS_BAR_TEST                = _UxGT("Тест индикатора");
   LSTR MSG_AUTO_HOME                        = _UxGT("Парковка XYZ");
@@ -107,13 +107,13 @@ namespace Language_ru {
     LSTR MSG_PREHEAT_1_BEDONLY              = _UxGT("Нагрев ") PREHEAT_1_LABEL _UxGT(" стол");
     LSTR MSG_PREHEAT_1_SETTINGS             = _UxGT("Нагрев ") PREHEAT_1_LABEL _UxGT(" правка");
 
-    LSTR MSG_PREHEAT_M                      = _UxGT("Преднагрев $");
+    LSTR MSG_PREHEAT_M                      = _UxGT("Нагрев $");
     LSTR MSG_PREHEAT_M_H                    = _UxGT("Нагрев $ ~");
-    LSTR MSG_PREHEAT_M_END                  = _UxGT("Нагрев $ сопло");
+    LSTR MSG_PREHEAT_M_END                  = _UxGT("Сопло $");
     LSTR MSG_PREHEAT_M_END_E                = _UxGT("Нагрев $ сопло ~");
     LSTR MSG_PREHEAT_M_ALL                  = _UxGT("Нагрев $ всё");
-    LSTR MSG_PREHEAT_M_BEDONLY              = _UxGT("Нагрев $ стол");
-    LSTR MSG_PREHEAT_M_SETTINGS             = _UxGT("Нагрев $ правка");
+    LSTR MSG_PREHEAT_M_BEDONLY              = _UxGT("Стол $");
+    LSTR MSG_PREHEAT_M_SETTINGS             = _UxGT("Профиль $");
   #endif
   LSTR MSG_PREHEAT_CUSTOM                   = _UxGT("Нагрев Свой");
   LSTR MSG_COOLDOWN                         = _UxGT("Охлаждение");
@@ -147,7 +147,7 @@ namespace Language_ru {
   LSTR MSG_SWITCH_PS_ON                     = _UxGT("Включить питание");
   LSTR MSG_SWITCH_PS_OFF                    = _UxGT("Выключить питание");
   LSTR MSG_EXTRUDE                          = _UxGT("Экструзия");
-  LSTR MSG_RETRACT                          = _UxGT("Втягивание");
+  LSTR MSG_RETRACT                          = _UxGT("Откат");
   LSTR MSG_MOVE_AXIS                        = _UxGT("Движение по осям");
   LSTR MSG_BED_LEVELING                     = _UxGT("Выравнивание стола");
   LSTR MSG_LEVEL_BED                        = _UxGT("Выровнять стол");
@@ -169,7 +169,7 @@ namespace Language_ru {
     LSTR MSG_MESH_EDITOR                    = _UxGT("Смещение Z");
     LSTR MSG_EDITING_STOPPED                = _UxGT("Правка окончена");
   #endif
-  LSTR MSG_EDIT_MESH                        = _UxGT("Редактировать сетку");
+  LSTR MSG_EDIT_MESH                        = _UxGT("Правка сетки");
   LSTR MSG_PROBING_POINT                    = _UxGT("Точка сетки");
   LSTR MSG_MESH_X                           = _UxGT("Индекс X");
   LSTR MSG_MESH_Y                           = _UxGT("Индекс Y");
@@ -360,7 +360,7 @@ namespace Language_ru {
     LSTR MSG_FLOWMETER_SAFETY               = _UxGT("Безопас.потока");
   #endif
   LSTR MSG_LASER                            = _UxGT("Лазер");
-  LSTR MSG_FAN_SPEED                        = _UxGT("Кулер");
+  LSTR MSG_FAN_SPEED                        = _UxGT("Обдув");
   LSTR MSG_FAN_SPEED_N                      = _UxGT("Кулер ~");
   LSTR MSG_STORED_FAN_N                     = _UxGT("Сохранённый кулер ~");
   LSTR MSG_EXTRA_FAN_SPEED                  = _UxGT("Дополн. кулер");
@@ -388,12 +388,12 @@ namespace Language_ru {
   LSTR MSG_PID_TIMEOUT                      = _UxGT("Сбой автоподбора! Завершение времени.");
 
   LSTR MSG_SELECT_E                         = _UxGT("Выбор *");
-  LSTR MSG_ACC                              = _UxGT("Ускорение");
+  LSTR MSG_ACC                              = _UxGT("Ускорение печати");
   LSTR MSG_JERK                             = _UxGT("Рывок");
   LSTR MSG_VA_JERK                          = _UxGT("V") STR_A _UxGT("-рывок");
   LSTR MSG_VB_JERK                          = _UxGT("V") STR_B _UxGT("-рывок");
   LSTR MSG_VC_JERK                          = _UxGT("V") STR_C _UxGT("-рывок");
-  LSTR MSG_VN_JERK                          = _UxGT("V@-рывок");
+  LSTR MSG_VN_JERK                          = _UxGT("Рывок @");
   LSTR MSG_VE_JERK                          = _UxGT("Ve-рывок");
   #if LCD_WIDTH > 21 || HAS_DWIN_E3V2
     LSTR MSG_JUNCTION_DEVIATION             = _UxGT("Отклонение узла");
@@ -404,27 +404,27 @@ namespace Language_ru {
   LSTR MSG_VMAX_A                           = _UxGT("Скор.макс ") STR_A;
   LSTR MSG_VMAX_B                           = _UxGT("Скор.макс ") STR_B;
   LSTR MSG_VMAX_C                           = _UxGT("Скор.макс ") STR_C;
-  LSTR MSG_VMAX_N                           = _UxGT("Скор.макс @");
+  LSTR MSG_VMAX_N                           = _UxGT("Макс. скорость @");
   LSTR MSG_VMAX_E                           = _UxGT("Скор.макс E");
   LSTR MSG_VMAX_EN                          = _UxGT("Скор.макс *");
-  LSTR MSG_VMIN                             = _UxGT("Скор.мин");
-  LSTR MSG_VTRAV_MIN                        = _UxGT("Перемещение мин");
+  LSTR MSG_VMIN                             = _UxGT("Мин. скорость печати");
+  LSTR MSG_VTRAV_MIN                        = _UxGT("Мин. скорость хода");
   LSTR MSG_ACCELERATION                     = _UxGT("Ускорение, мм/с2");
   LSTR MSG_AMAX_A                           = _UxGT("Ускор.макс ") STR_A;
   LSTR MSG_AMAX_B                           = _UxGT("Ускор.макс ") STR_B;
   LSTR MSG_AMAX_C                           = _UxGT("Ускор.макс ") STR_C;
-  LSTR MSG_AMAX_N                           = _UxGT("Ускор.макс @");
-  LSTR MSG_AMAX_E                           = _UxGT("Ускор.макс E");
+  LSTR MSG_AMAX_N                           = _UxGT("Макс. ускорение @");
+  LSTR MSG_AMAX_E                           = _UxGT("Макс. ускорение E");
   LSTR MSG_AMAX_EN                          = _UxGT("Ускор.макс *");
-  LSTR MSG_A_RETRACT                        = _UxGT("Ускор.втягив.");
-  LSTR MSG_A_TRAVEL                         = _UxGT("Ускор.путеш.");
+  LSTR MSG_A_RETRACT                        = _UxGT("Ускорение отката");
+  LSTR MSG_A_TRAVEL                         = _UxGT("Ускорение хода");
   LSTR MSG_XY_FREQUENCY_LIMIT               = _UxGT("Частота макс.");
   LSTR MSG_XY_FREQUENCY_FEEDRATE            = _UxGT("Подача мин.");
-  LSTR MSG_STEPS_PER_MM                     = _UxGT("Шагов/мм");
+  LSTR MSG_STEPS_PER_MM                     = _UxGT("Шаги на мм");
   LSTR MSG_A_STEPS                          = STR_A _UxGT(" шаг/мм");
   LSTR MSG_B_STEPS                          = STR_B _UxGT(" шаг/мм");
   LSTR MSG_C_STEPS                          = STR_C _UxGT(" шаг/мм");
-  LSTR MSG_N_STEPS                          = _UxGT("@ шаг/мм");
+  LSTR MSG_N_STEPS                          = _UxGT("@, шагов/мм");
   LSTR MSG_E_STEPS                          = _UxGT("E шаг/мм");
   LSTR MSG_EN_STEPS                         = _UxGT("* шаг/мм");
   LSTR MSG_TEMPERATURE                      = _UxGT("Температура");
@@ -434,24 +434,24 @@ namespace Language_ru {
   LSTR MSG_VOLUMETRIC_LIMIT                 = _UxGT("E огран.,мм") SUPERSCRIPT_THREE;
   LSTR MSG_VOLUMETRIC_LIMIT_E               = _UxGT("E огран. *");
   #if LCD_WIDTH > 21 || HAS_DWIN_E3V2
-    LSTR MSG_FILAMENT_DIAM                  = _UxGT("Диам. филамента");
+    LSTR MSG_FILAMENT_DIAM                  = _UxGT("Диаметр нити, мм");
     LSTR MSG_FILAMENT_DIAM_E                = _UxGT("Диам. филамента *");
   #else
-    LSTR MSG_FILAMENT_DIAM                  = _UxGT("Диам. филам.");
+    LSTR MSG_FILAMENT_DIAM                  = _UxGT("Диаметр нити, мм");
     LSTR MSG_FILAMENT_DIAM_E                = _UxGT("Диам. филам. *");
   #endif
-  LSTR MSG_FILAMENT_UNLOAD                  = _UxGT("Загрузка, мм");
-  LSTR MSG_FILAMENT_LOAD                    = _UxGT("Выгрузка, мм");
+  LSTR MSG_FILAMENT_UNLOAD                  = _UxGT("Выгрузка, мм");
+  LSTR MSG_FILAMENT_LOAD                    = _UxGT("Загрузка, мм");
   LSTR MSG_ADVANCE_K                        = _UxGT("Kоэф. продвиж.");
   LSTR MSG_ADVANCE_K_E                      = _UxGT("Kоэф. продвиж. *");
   LSTR MSG_CONTRAST                         = _UxGT("Контраст экрана");
   LSTR MSG_STORE_EEPROM                     = _UxGT("Сохранить настройки");
   LSTR MSG_LOAD_EEPROM                      = _UxGT("Загрузить настройки");
   #if LCD_WIDTH > 21 || HAS_DWIN_E3V2
-    LSTR MSG_RESTORE_DEFAULTS               = _UxGT("На базовые параметры");
+    LSTR MSG_RESTORE_DEFAULTS               = _UxGT("Сброс настроек");
     LSTR MSG_INIT_EEPROM                    = _UxGT("Инициализация EEPROM");
   #else
-    LSTR MSG_RESTORE_DEFAULTS               = _UxGT("На базовые парам.");
+    LSTR MSG_RESTORE_DEFAULTS               = _UxGT("Сброс настроек");
     LSTR MSG_INIT_EEPROM                    = _UxGT("Инициализ. EEPROM");
   #endif
   LSTR MSG_ERR_EEPROM_CRC                   = _UxGT("Сбой EEPROM: CRC");
@@ -490,7 +490,7 @@ namespace Language_ru {
   LSTR MSG_CANCEL_OBJECT                    = _UxGT("Завершить объект");
   LSTR MSG_CANCEL_OBJECT_N                  = _UxGT("Завершить объект =");
   LSTR MSG_OUTAGE_RECOVERY                  = _UxGT("Восстановение сбоя");
-  LSTR MSG_MEDIA_MENU                       = _UxGT("Печать с SD карты");
+  LSTR MSG_MEDIA_MENU                       = _UxGT("Печать с SD");
   LSTR MSG_NO_MEDIA                         = _UxGT("Нет SD карты");
   LSTR MSG_DWELL                            = _UxGT("Сон...");
   LSTR MSG_USERWAIT                         = _UxGT("Продолжить...");
@@ -506,13 +506,13 @@ namespace Language_ru {
     LSTR MSG_CONTROL_RETRACT_SWAP           = _UxGT("Смена втягив., мм");
     LSTR MSG_CONTROL_RETRACT_RECOVER_SWAP   = _UxGT("Возврат смены, мм");
     LSTR MSG_CONTROL_RETRACT_RECOVER_SWAPF  = _UxGT("Возврат смены, V");
-    LSTR MSG_AUTORETRACT                    = _UxGT("Автовтягивание");
+    LSTR MSG_AUTORETRACT                    = _UxGT("Автооткат");
   #else
     LSTR MSG_CONTROL_RETRACT                = _UxGT("Втягив., мм");
     LSTR MSG_CONTROL_RETRACT_SWAP           = _UxGT("Смена втяг.,мм");
     LSTR MSG_CONTROL_RETRACT_RECOVER_SWAP   = _UxGT("Возвр.смены,мм");
     LSTR MSG_CONTROL_RETRACT_RECOVER_SWAPF  = _UxGT("Возвр.смены V");
-    LSTR MSG_AUTORETRACT                    = _UxGT("Автовтягив.");
+    LSTR MSG_AUTORETRACT                    = _UxGT("Автооткат");
   #endif
   LSTR MSG_CONTROL_RETRACT_ZHOP             = _UxGT("Подскок, мм");
   LSTR MSG_CONTROL_RETRACTF                 = _UxGT("Втягивание V");
@@ -595,7 +595,7 @@ namespace Language_ru {
   LSTR MSG_BABYSTEP_X                       = _UxGT("Микрошаг X");
   LSTR MSG_BABYSTEP_Y                       = _UxGT("Микрошаг Y");
   LSTR MSG_BABYSTEP_Z                       = _UxGT("Микрошаг Z");
-  LSTR MSG_BABYSTEP_N                       = _UxGT("Микрошаг @");
+  LSTR MSG_BABYSTEP_N                       = _UxGT("Подстройка @");
   LSTR MSG_BABYSTEP_TOTAL                   = _UxGT("Сумарно");
   LSTR MSG_ENDSTOP_ABORT                    = _UxGT("Сработал концевик");
   LSTR MSG_HEATING_FAILED_LCD               = _UxGT("Разогрев не удался");
@@ -647,7 +647,7 @@ namespace Language_ru {
     LSTR MSG_MESH_DONE                      = _UxGT("Зондиров. выполнено");
   #endif
 
-  LSTR MSG_INFO_STATS_MENU                  = _UxGT("Статистика принтера");
+  LSTR MSG_INFO_STATS_MENU                  = _UxGT("Статистика печати");
   LSTR MSG_INFO_BOARD_MENU                  = _UxGT("Данные платы");
   LSTR MSG_INFO_THERMISTOR_MENU             = _UxGT("Термисторы");
   LSTR MSG_INFO_EXTRUDERS                   = _UxGT("Экструдеры");

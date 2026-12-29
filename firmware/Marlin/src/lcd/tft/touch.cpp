@@ -42,6 +42,7 @@
 
 
 #include "tft.h"
+#include "ghost5_controls.h"
 
 bool Touch::enabled = true;
 int16_t Touch::x, Touch::y;
@@ -91,10 +92,24 @@ void Touch::idle() {
   if (now <= next_touch_ms) return;
   next_touch_ms = now;
 
+  #ifdef GHOST5_MENU
+    // A screen transition resets touch_time. Don't confirm the next point or
+    // pause prompt until the finger that confirmed this one has lifted.
+    static bool release_required;
+  #endif
   if (get_point(&_x, &_y)) {
+    #ifdef GHOST5_MENU
+      if (release_required) return;
+    #endif
     #if HAS_RESUME_CONTINUE
       // UI is waiting for a click anywhere?
-      if (wait_for_user) {
+      // Pause panels have a dedicated action. Other Marlin prompts still accept any tap.
+      #ifdef GHOST5_MENU
+        const bool pause_button = controls_count == 1 && controls[0].type == RESUME_CONTINUE;
+      #else
+        constexpr bool pause_button = false;
+      #endif
+      if (wait_for_user && !pause_button) {
         touch_control_type = CLICK;
         ui.lcd_clicked = true;
         if (ui.external_control) wait_for_user = false;
@@ -129,6 +144,9 @@ void Touch::idle() {
         for (i = 0; i < controls_count; i++) {
           if ((WITHIN(x, controls[i].x, controls[i].x + controls[i].width) && WITHIN(y, controls[i].y, controls[i].y + controls[i].height)) || (TERN(TOUCH_SCREEN_CALIBRATION, controls[i].type == CALIBRATE, false))) {
             touch_control_type = controls[i].type;
+            #ifdef GHOST5_MENU
+              release_required = touch_control_type == CLICK || touch_control_type == RESUME_CONTINUE;
+            #endif
             touch(&controls[i]);
             break;
           }
@@ -142,6 +160,9 @@ void Touch::idle() {
     y = _y;
   }
   else {
+    #ifdef GHOST5_MENU
+      release_required = false;
+    #endif
     x = y = 0;
     current_control = nullptr;
     touch_time = 0;
@@ -183,8 +204,15 @@ void Touch::touch(touch_control_t *control) {
       ui.refresh();
       break;
     case SLIDER:    hold(control); ui.encoderPosition = (x - control->x) * control->data / control->width; break;
-    case INCREASE:  hold(control, repeat_delay - 5); TERN(AUTO_BED_LEVELING_UBL, ui.external_control ? bedlevel.encoder_diff++ : ui.encoderPosition++, ui.encoderPosition++); break;
-    case DECREASE:  hold(control, repeat_delay - 5); TERN(AUTO_BED_LEVELING_UBL, ui.external_control ? bedlevel.encoder_diff-- : ui.encoderPosition--, ui.encoderPosition--); break;
+    case INCREASE:
+    case DECREASE: {
+      hold(control, repeat_delay - 5);
+      const int direction = control->type == INCREASE ? 1 : -1;
+      #if ENABLED(AUTO_BED_LEVELING_UBL)
+        if (ui.external_control) { bedlevel.encoder_diff += direction; break; }
+      #endif
+      ui.encoderPosition += direction * (control->data > 0 ? control->data : 1);
+    } break;
     case HEATER:
       int8_t heater;
       heater = control->data;
@@ -242,7 +270,7 @@ void Touch::touch(touch_control_t *control) {
     #endif
 
     case MOVE_AXIS:
-      ui.goto_screen((screenFunc_t)ui.move_axis_screen);
+      ui.goto_screen(TERN(GHOST5_CONTROLS, Ghost5::movement, ui.move_axis_screen));
       break;
 
     // TODO: TOUCH could receive data to pass to the callback

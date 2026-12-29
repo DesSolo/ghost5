@@ -160,7 +160,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    //Отмонтировать SD от Marlin, Монтировать FATFs 
    if(mks_wifi_sd_init()){
       ERROR("Error SD mount");
-      ui.set_status((const char *)"Error SD mount",true);
+      ui.set_status("Ошибка SD-карты",true);
       ui.update();
       mks_wifi_sd_deinit();
       return;
@@ -171,7 +171,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    res=f_open((FIL *)&upload_file,file_name,FA_CREATE_ALWAYS | FA_WRITE);
    if(res){
       ERROR("File open error %d",res);
-      ui.set_status((const char *)"File open error",true);
+      ui.set_status("Файл не открыт",true);
       ui.update();
       mks_wifi_sd_deinit();
       return;
@@ -181,7 +181,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
       #ifdef SHOW_PROGRESS
       mks_update_status(file_name+3,0,file_size);
       #else
-      mks_upload_screen();
+      mks_upload_screen(file_name + 3);
       #endif
    #endif   
 
@@ -348,7 +348,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          #if ENABLED(TFT_480x320) || ENABLED(TFT_480x320_SPI)
          mks_end_transmit();
          #endif
-         ui.set_status((const char *)"Upload done",true);
+         ui.set_status("Файл получен",true);
          DEBUG("Upload ok");
          BUZZ(1000,260);
 
@@ -364,7 +364,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          #if ENABLED(TFT_480x320) || ENABLED(TFT_480x320_SPI)
          mks_end_transmit();
          #endif
-         ui.set_status((const char *)"Upload failed",true);
+         ui.set_status("Ошибка передачи",true);
          DEBUG("Upload failed! File size: %d; Recieve %d; SD write %d",file_size,file_inc_size,file_size_writen);
          //Установить имя файла.
          str[0]='0';

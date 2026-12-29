@@ -25,6 +25,9 @@
 #if HAS_MARLINUI_MENU
 
 #include "menu.h"
+#ifdef GHOST5_MENU
+  #include "../tft/ghost5_service.h"
+#endif
 #include "../../module/planner.h"
 #include "../../module/motion.h"
 #include "../../module/printcounter.h"
@@ -55,12 +58,12 @@
 #endif
 
 // Menu Navigation
-int8_t encoderTopLine, encoderLine, screen_items;
+menu_index_t encoderTopLine, encoderLine, screen_items;
 
 typedef struct {
   screenFunc_t menu_function;     // The screen's function
   uint32_t encoder_position;      // The position of the encoder
-  int8_t top_line, items;         // The amount of scroll, and the number of items
+  menu_index_t top_line, items;         // The amount of scroll, and the number of items
   #if HAS_SCREEN_TIMEOUT
     bool sticky;                  // The screen is sticky
   #endif
@@ -80,6 +83,10 @@ int32_t      MenuEditItemBase::minEditValue,
              MenuEditItemBase::maxEditValue;
 screenFunc_t MenuEditItemBase::callbackFunc;
 bool         MenuEditItemBase::liveEdit;
+#ifdef GHOST5_MENU
+  int32_t MenuEditItemBase::initialEditValue;
+  uint8_t Ghost5::edit_step = 1;
+#endif
 
 ////////////////////////////////////////////
 //////// Menu Navigation & History /////////
@@ -119,8 +126,13 @@ void MenuEditItemBase::edit_screen(strfunc_t strfunc, loadfunc_t loadfunc) {
   // Constrain ui.encoderPosition to 0 ... maxEditValue (calculated in encoder steps)
   ui.encoderPosition = constrain(int32_t(ui.encoderPosition), 0, maxEditValue);
   // If drawing is flagged then redraw the (whole) edit screen
-  if (ui.should_draw())
-    draw_edit_screen(strfunc(ui.encoderPosition + minEditValue));
+  if (ui.should_draw()) {
+    #ifdef GHOST5_MENU
+      draw_numeric_editor(strfunc);
+    #else
+      draw_edit_screen(strfunc(ui.encoderPosition + minEditValue));
+    #endif
+  }
   // If there was a click or "live editing" and encoder moved...
   if (ui.lcd_clicked || (liveEdit && ui.should_draw())) {
     // Pass the editValue pointer to the loadfunc along with the encoder plus min
@@ -147,6 +159,11 @@ void MenuEditItemBase::goto_edit_screen(
   ui.screen_changed = true;
   ui.push_current_screen();
   ui.refresh();
+  #ifdef GHOST5_MENU
+    ui.clear_lcd();
+    initialEditValue = minv + ep;
+    Ghost5::edit_step = 1;
+  #endif
   editLabel = el;
   editValue = ev;
   minEditValue = minv;
@@ -166,7 +183,7 @@ void MenuEditItemBase::goto_edit_screen(
 /**
  * General function to go directly to a screen
  */
-void MarlinUI::goto_screen(screenFunc_t screen, const uint16_t encoder/*=0*/, const uint8_t top/*=0*/, const uint8_t items/*=0*/) {
+void MarlinUI::goto_screen(screenFunc_t screen, const uint32_t encoder/*=0*/, const menu_index_t top/*=0*/, const menu_index_t items/*=0*/) {
   if (currentScreen != screen) {
     thermalManager.set_menu_cold_override(false);
 
@@ -233,10 +250,17 @@ void MarlinUI::goto_screen(screenFunc_t screen, const uint16_t encoder/*=0*/, co
 // all moves are finished. Go back to calling screen when done.
 //
 void MarlinUI::synchronize(FSTR_P const fmsg/*=nullptr*/) {
-  static FSTR_P sync_message = fmsg ?: GET_TEXT_F(MSG_MOVING);
+  static FSTR_P sync_message;
+  sync_message = fmsg ?: GET_TEXT_F(MSG_MOVING);
   push_current_screen();
   goto_screen([]{
-    if (should_draw()) MenuItem_static::draw(LCD_HEIGHT >= 4, sync_message);
+    if (should_draw()) {
+      #ifdef GHOST5_MENU
+        Ghost5::Service::message("Движение", imgGhostMove, FTOP(sync_message));
+      #else
+        MenuItem_static::draw(LCD_HEIGHT >= 4, sync_message);
+      #endif
+    }
   });
   defer_status_screen();
   planner.synchronize(); // idle() is called until moves complete
@@ -251,6 +275,11 @@ void MarlinUI::synchronize(FSTR_P const fmsg/*=nullptr*/) {
  *   screen_items is the total number of items in the menu (after one call)
  */
 void scroll_screen(const uint8_t limit, const bool is_menu) {
+  #ifdef GHOST5_MENU
+    extern void menu_pause_option();
+    Ghost5::list_active = is_menu && TERN(ADVANCED_PAUSE_FEATURE, ui.currentScreen != menu_pause_option, true);
+    if (Ghost5::list_active && ui.should_draw()) Ghost5::begin_list();
+  #endif
   ui.encoder_direction_menus();
   ENCODER_RATE_MULTIPLY(false);
   if (int32_t(ui.encoderPosition) < 0) ui.encoderPosition = 0;
@@ -263,6 +292,12 @@ void scroll_screen(const uint8_t limit, const bool is_menu) {
     ui.encoderPosition = encoderLine * (ENCODER_STEPS_PER_MENU_ITEM);
   }
   if (is_menu) {
+    #ifdef GHOST5_MENU
+      if (Ghost5::list_active) {
+        encoderTopLine = encoderLine / Ghost5::rows * Ghost5::rows;
+        return;
+      }
+    #endif
     NOMORE(encoderTopLine, encoderLine);
     if (encoderLine >= encoderTopLine + LCD_HEIGHT)
       encoderTopLine = encoderLine - LCD_HEIGHT + 1;
@@ -327,8 +362,12 @@ void scroll_screen(const uint8_t limit, const bool is_menu) {
 
 void _lcd_draw_homing() {
   if (ui.should_draw()) {
-    constexpr uint8_t line = (LCD_HEIGHT - 1) / 2;
-    MenuItem_static::draw(line, GET_TEXT_F(MSG_LEVEL_BED_HOMING));
+    #ifdef GHOST5_MENU
+      Ghost5::Service::homing();
+    #else
+      constexpr uint8_t line = (LCD_HEIGHT - 1) / 2;
+      MenuItem_static::draw(line, GET_TEXT_F(MSG_LEVEL_BED_HOMING));
+    #endif
   }
 }
 

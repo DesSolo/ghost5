@@ -29,6 +29,9 @@
 #if HAS_MARLINUI_MENU
 
 #include "menu_item.h"
+#ifdef GHOST5_MENU
+  #include "../tft/ghost5_service.h"
+#endif
 #include "../../module/temperature.h"
 #include "../../gcode/queue.h"
 #include "../../module/printcounter.h"
@@ -240,6 +243,10 @@ void menu_configuration();
   static void classic_main();
   void menu_bed_leveling();
 
+  static bool can_resume_job() {
+    return print_job_timer.isPaused() && !card.flag.abort_sd_printing && !card.flag.saving && !card.flag.logging;
+  }
+
   static bool job_active() {
     return printingIsActive() || printingIsPaused() || card.isFileOpen();
   }
@@ -309,12 +316,24 @@ void menu_configuration();
 
     static void save_result() {
       if (!ui.should_draw()) return;
-      touch.clear();
-      tft_string.set(save_ok ? "Настройки сохранены" : "Ошибка сохранения");
-      tft.canvas(0, 110, 480, 40);
-      tft.set_background(COLOR_BACKGROUND);
-      tft.add_text(tft_string.center(480), 0, save_ok ? COLOR_MENU_VALUE : COLOR_CONTROL_CANCEL, tft_string);
-      Ghost5::button(12, 228, 456, 80, "Назад", ui.goto_previous_screen);
+      Ghost5::Service::message("Настройки", save_ok ? imgGhostServiceCheck : imgGhostListStop,
+        save_ok ? "Настройки сохранены" : "Ошибка сохранения", nullptr,
+        save_ok ? COLOR_MENU_VALUE : COLOR_CONTROL_CANCEL);
+      Ghost5::Service::done(ui.goto_previous_screen);
+    }
+
+    static void confirm_save() {
+      if (job_active()) { ui.return_to_status(); return; }
+      if (!ui.should_draw()) return;
+      using namespace Ghost5;
+      Service::message("Настройки", imgGhostServiceSave, "Сохранить настройки?", "Сохранятся после перезапуска");
+      control(12, 256, 224, 52, "Отмена", BACK);
+      control(244, 256, 224, 52, "Сохранить", BUTTON, (intptr_t)+[]{
+        if (job_active()) { ui.return_to_status(); return; }
+        save_ok = settings.save();
+        ui.completion_feedback(save_ok);
+        ui.goto_screen(save_result);
+      }, COLOR_MENU_VALUE);
     }
 
     static void settings_tiles() {
@@ -326,12 +345,7 @@ void menu_configuration();
         Ghost5::setting(1, []{ open_idle_menu(axis_settings); });
         Ghost5::setting(2, []{ open_idle_menu(menu_advanced_settings); });
         Ghost5::setting(3, []{ open_idle_menu(menu_info); });
-        Ghost5::setting(4, []{
-          if (job_active()) return;
-          save_ok = settings.save();
-          ui.completion_feedback(save_ok);
-          open_idle_menu(save_result);
-        });
+        Ghost5::setting(4, []{ open_idle_menu(confirm_save); });
         Ghost5::setting(5, []{ open_idle_menu(confirm_settings_reset); });
       }
       ui.refresh(LCDVIEW_CALL_NO_REDRAW);
@@ -356,7 +370,7 @@ void menu_configuration();
         else open_idle_menu(classic_main);
       });
       Ghost5::tile(1, []{ open_idle_menu(TERN(GHOST5_CONTROLS, Ghost5::heating, menu_temperature)); });
-      Ghost5::tile(2, []{ open_idle_menu(menu_motion); });
+      Ghost5::tile(2, []{ open_idle_menu(TERN(GHOST5_CONTROLS, Ghost5::movement, menu_motion)); });
       Ghost5::tile(3, []{ open_idle_menu(TERN(GHOST5_CONTROLS, Ghost5::filament, menu_change_filament)); });
       Ghost5::tile(4, []{ open_idle_menu(calibration_tiles); });
       Ghost5::tile(5, []{ open_idle_menu(settings_tiles); });
@@ -448,8 +462,13 @@ void menu_configuration();
       // END MEDIA MENU
     #endif
 
-    if (TERN0(MACHINE_CAN_PAUSE, printingIsPaused()))
-      ACTION_ITEM(MSG_RESUME_PRINT, ui.resume_print);
+    #ifdef GHOST5_MENU
+      if (can_resume_job())
+        ACTION_ITEM(MSG_RESUME_PRINT, []{ if (can_resume_job()) ui.resume_print(); });
+    #else
+      if (TERN0(MACHINE_CAN_PAUSE, printingIsPaused()))
+        ACTION_ITEM(MSG_RESUME_PRINT, ui.resume_print);
+    #endif
 
     #if ENABLED(HOST_START_MENU_ITEM) && defined(ACTION_ON_START)
       ACTION_ITEM(MSG_HOST_START_PRINT, hostui.start);

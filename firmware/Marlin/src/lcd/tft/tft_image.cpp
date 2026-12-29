@@ -83,7 +83,11 @@ const tImage LampOn_64x64x4           = { (void *)lamp_on_64x64x4, 64, 64, GREYS
 #undef GHOST_IMAGE
 
 const tImage Images[imgCount] = {
-  TERN(SHOW_BOOTSCREEN, TERN(BOOT_MARLIN_LOGO_SMALL, MarlinLogo195x59x16, MARLIN_LOGO_FULL_SIZE), NoLogo),
+  #if ALL(HAS_UI_480x320, TOUCH_SCREEN, SINGLE_TOUCH_NAVIGATION) && defined(MKS_WIFI)
+    NoLogo, // The Ghost 5 splash uses the compact palette sprites below.
+  #else
+    TERN(SHOW_BOOTSCREEN, TERN(BOOT_MARLIN_LOGO_SMALL, MarlinLogo195x59x16, MARLIN_LOGO_FULL_SIZE), NoLogo),
+  #endif
   HotEnd_64x64x4,
   Bed_64x64x4,
   Bed_Heated_64x64x4,

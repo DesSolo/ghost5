@@ -29,6 +29,11 @@
 #include "../../libs/numtostr.h"
 #include "../menu/menu.h"
 
+#ifdef GHOST5_MENU
+  #include "ghost5_list.h"
+  #include "ghost5_service.h"
+#endif
+
 void menu_pause_option();
 
 static xy_uint_t cursor;
@@ -130,6 +135,17 @@ void lcd_put_int(const int i) {
 
 // Draw a generic menu item with pre_char (if selected) and post_char
 void MenuItemBase::_draw(const bool sel, const uint8_t row, FSTR_P const fstr, const char pre_char, const char post_char) {
+  #ifdef GHOST5_MENU
+    if (Ghost5::list_active) {
+      const char *label = FTOP(fstr);
+      const bool folder = *label == 2, refresh = *label == 1;
+      const MarlinImage icon = folder ? imgGhostListFolder : refresh ? imgRefresh : Ghost5::action_icon(fstr);
+      Ghost5::list_row(row, icon);
+      tft_string.set(label + (folder || refresh), itemIndex, itemStringC, itemStringF);
+      Ghost5::row_label(icon != noImage);
+      return;
+    }
+  #endif
   menu_item(row, sel);
 
   const char *string = FTOP(fstr);
@@ -153,6 +169,29 @@ void MenuItemBase::_draw(const bool sel, const uint8_t row, FSTR_P const fstr, c
 
 // Draw a menu item with a (potentially) editable value
 void MenuEditItemBase::draw(const bool sel, const uint8_t row, FSTR_P const fstr, const char * const inStr, const bool pgm) {
+  #ifdef GHOST5_MENU
+    if (Ghost5::list_active) {
+      const MarlinImage icon = Ghost5::row_icon(fstr);
+      Ghost5::list_row(row, icon);
+      uint16_t right = 412;
+      if (inStr) {
+        tft_string.set(inStr);
+        tft_string.trim();
+        if (icon == imgGhostTherm || icon == imgGhostBed) tft_string.add(" " LCD_STR_DEGREE "C");
+        if (icon == imgGhostListSpeed || icon == imgGhostListFlow) tft_string.add(" %");
+        tft_string.fit_width(176);
+        right -= tft_string.width();
+        tft.add_text(right, Ghost5::text_y(), COLOR_MENU_VALUE, tft_string, 412 - right);
+      }
+      if (icon == imgGhostTherm) tft_string.set("Сопло");
+      else if (icon == imgGhostBed) tft_string.set("Стол");
+      else if (icon == imgGhostListFan) tft_string.set("Обдув");
+      else if (icon == imgGhostListSpeed) tft_string.set("Скорость печати");
+      else tft_string.set(fstr, itemIndex, itemStringC, itemStringF);
+      Ghost5::row_label(icon != noImage, right);
+      return;
+    }
+  #endif
   menu_item(row, sel);
 
   tft_string.set(fstr, itemIndex, itemStringC, itemStringF);
@@ -165,6 +204,23 @@ void MenuEditItemBase::draw(const bool sel, const uint8_t row, FSTR_P const fstr
 
 // Draw a static item with no left-right margin required. Centered by default.
 void MenuItem_static::draw(const uint8_t row, FSTR_P const fstr, const uint8_t style/*=SS_DEFAULT*/, const char * const vstr/*=nullptr*/) {
+  #ifdef GHOST5_MENU
+    if (Ghost5::list_active) {
+      Ghost5::rounded_panel(12, Ghost5::row_y(row), 456, 43, 0x1946);
+      int right = 444;
+      if (vstr && *vstr) {
+        tft_string.set(*vstr == ':' ? vstr + 1 : vstr);
+        tft_string.trim();
+        tft_string.fit_width(368);
+        right -= tft_string.width();
+        tft.add_text(right, Ghost5::text_y(), COLOR_MENU_VALUE, tft_string);
+      }
+      tft_string.set(fstr, itemIndex, itemStringC, itemStringF);
+      tft_string.fit_width(right - 24);
+      tft.add_text(12, Ghost5::text_y(), COLOR_MENU_TEXT, tft_string, right - 20);
+      return;
+    }
+  #endif
   menu_item(row);
   tft_string.set(fstr, itemIndex, itemStringC, itemStringF);
   if (vstr) tft_string.add(vstr);
@@ -174,6 +230,14 @@ void MenuItem_static::draw(const uint8_t row, FSTR_P const fstr, const uint8_t s
 #if ENABLED(SDSUPPORT)
 
   void MenuItem_sdbase::draw(const bool sel, const uint8_t row, FSTR_P const, CardReader &theCard, const bool isDir) {
+    #ifdef GHOST5_MENU
+      if (Ghost5::list_active) {
+        Ghost5::list_row(row, isDir ? imgGhostListFolder : imgGhostListFile);
+        tft_string.set(ui.scrolled_filename(theCard, 26, row, sel));
+        Ghost5::row_label(true);
+        return;
+      }
+    #endif
     menu_item(row, sel);
     if (isDir) tft.add_image(MENU_ITEM_ICON_X, MENU_ITEM_ICON_Y, imgDirectory, COLOR_MENU_TEXT, sel ? COLOR_SELECTION_BG : COLOR_BACKGROUND);
     constexpr uint8_t maxlen = (MENU_ITEM_HEIGHT) - (MENU_TEXT_Y_OFFSET) + 1;
@@ -199,6 +263,9 @@ void MarlinUI::init_lcd() {
 }
 
 void MarlinUI::clear_lcd() {
+  #ifdef GHOST5_MENU
+    Ghost5::list_active = false;
+  #endif
   #if ENABLED(TOUCH_SCREEN)
     touch.reset();
     draw_menu_navigation = false;
@@ -232,7 +299,7 @@ void MarlinUI::clear_lcd() {
       clear_lcd();
       stage = touch_calibration.calibration_start();
     }
-    else {
+    else if (stage > CALIBRATION_TOP_LEFT) {
       x = touch_calibration.calibration_points[_MIN(stage - 1, CALIBRATION_BOTTOM_RIGHT)].x;
       y = touch_calibration.calibration_points[_MIN(stage - 1, CALIBRATION_BOTTOM_RIGHT)].y;
       tft.canvas(x - 15, y - 15, 31, 31);
@@ -241,6 +308,35 @@ void MarlinUI::clear_lcd() {
 
     touch.clear();
 
+    #ifdef GHOST5_MENU
+      draw_menu_navigation = false;
+      if (stage < CALIBRATION_SUCCESS) {
+        // The raw touch target is fixed by the calibration driver.
+        x = touch_calibration.calibration_points[stage].x;
+        y = touch_calibration.calibration_points[stage].y;
+        tft.canvas(x - 15, y - 15, 31, 31);
+        tft.set_background(COLOR_BACKGROUND);
+        Ghost5::sprite(0, 0, imgGhostServicePin, COLOR_MENU_VALUE);
+        tft.canvas(60, 0, 360, 248);
+        tft.set_background(COLOR_BACKGROUND);
+        Ghost5::Service::center(360, 14, "Калибровка сенсора", 0xBE5A);
+        Ghost5::Service::center(360, 124, "Нажмите на метку");
+        char progress[] = "1 / 4";
+        progress[0] += stage;
+        Ghost5::Service::center(360, 172, progress, COLOR_MENU_VALUE);
+        touch.add_control(CALIBRATE, 0, 0, TFT_WIDTH, TFT_HEIGHT, uint32_t(x) << 16 | uint32_t(y));
+      }
+      else {
+        const bool ok = stage == CALIBRATION_SUCCESS;
+        defer_status_screen(false);
+        touch_calibration.calibration_end();
+        Ghost5::Service::message("Калибровка сенсора", ok ? imgGhostServiceCheck : imgGhostListStop,
+          ok ? "Сенсор откалиброван" : "Ошибка калибровки", ok ? nullptr : "Коснитесь экрана для выхода",
+          ok ? COLOR_MENU_VALUE : COLOR_CONTROL_CANCEL);
+        if (ok) Ghost5::Service::done(ui.goto_previous_screen);
+        else touch.add_control(BACK, 0, 0, TFT_WIDTH, TFT_HEIGHT);
+      }
+    #else
     if (stage < CALIBRATION_SUCCESS) {
       switch (stage) {
         case CALIBRATION_TOP_LEFT: tft_string.set(GET_TEXT(MSG_TOP_LEFT)); break;
@@ -270,6 +366,7 @@ void MarlinUI::clear_lcd() {
     tft.canvas(0, (TFT_HEIGHT - tft_string.font_height()) >> 1, TFT_WIDTH, tft_string.font_height());
     tft.set_background(COLOR_BACKGROUND);
     tft.add_text(tft_string.center(TFT_WIDTH), 0, COLOR_MENU_TEXT, tft_string);
+    #endif
   }
 
 #endif // TOUCH_SCREEN_CALIBRATION

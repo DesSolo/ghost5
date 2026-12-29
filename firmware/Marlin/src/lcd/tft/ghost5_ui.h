@@ -4,6 +4,10 @@
 #include "touch.h"
 
 namespace Ghost5 {
+  extern uint8_t edit_step;
+  void numeric_editor(const char *value, const char *before, bool live,
+                      screenFunc_t minus, screenFunc_t plus, screenFunc_t apply);
+
   enum class Style : uint8_t { Normal, Selected, Confirm };
 
   inline void button(const uint16_t x, const uint16_t y, const uint16_t w, const uint16_t h,
@@ -30,11 +34,26 @@ namespace Ghost5 {
       sprite(i & 1 ? w - 8 : 0, i & 2 ? h - 8 : 0, MarlinImage(imgGhostCorner0 + i), bg);
   }
 
-  inline void section_header(MarlinImage title, screenFunc_t back) {
+  inline void control(int x, int y, int w, int h, const char *label, TouchControlType type,
+                      intptr_t data = 0, uint16_t bg = COLOR_SELECTION_BG) {
+    rounded_panel(x, y, w, h, bg);
+    tft_string.set(label);
+    tft_string.trim();
+    tft_string.fit_width(w - 12);
+    tft.add_text(tft_string.center(w), (h - tft_string.font_height()) / 2,
+                 bg == COLOR_SELECTION_BG ? COLOR_MENU_TEXT : COLOR_BACKGROUND, tft_string);
+    touch.add_control(type, x, y, w, h, data);
+  }
+
+  inline void back_button(screenFunc_t back) {
     rounded_panel(12, 5, 104, 43, COLOR_SELECTION_BG);
     sprite(9, 9, imgGhostBack, COLOR_MENU_VALUE, COLOR_SELECTION_BG);
     sprite(38, 9, imgGhostBackText, COLOR_MENU_TEXT, COLOR_SELECTION_BG);
     touch.add_control(BUTTON, 12, 5, 104, 43, (intptr_t)back);
+  }
+
+  inline void section_header(MarlinImage title, screenFunc_t back) {
+    back_button(back);
     const uint16_t width = Images[title].width;
     tft.canvas(468 - width, 14, width, 24);
     tft.set_background(COLOR_BACKGROUND);

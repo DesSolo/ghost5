@@ -53,9 +53,15 @@ void MarlinUI::tft_idle() {
   #if ENABLED(TOUCH_SCREEN)
     if (TERN0(HAS_TOUCH_SLEEP, lcd_sleep_task())) return;
     if (draw_menu_navigation) {
-      add_control(104, TFT_HEIGHT - 34, PAGE_UP, imgPageUp, encoderTopLine > 0);
-      add_control(344, TFT_HEIGHT - 34, PAGE_DOWN, imgPageDown, encoderTopLine + LCD_HEIGHT < screen_items);
-      add_control(224, TFT_HEIGHT - 34, BACK, imgBack);
+      #ifdef GHOST5_MENU
+        if (Ghost5::list_active) Ghost5::navigation();
+        else
+      #endif
+      {
+        add_control(104, TFT_HEIGHT - 34, PAGE_UP, imgPageUp, encoderTopLine > 0);
+        add_control(344, TFT_HEIGHT - 34, PAGE_DOWN, imgPageDown, encoderTopLine + LCD_HEIGHT < screen_items);
+        add_control(224, TFT_HEIGHT - 34, BACK, imgBack);
+      }
       draw_menu_navigation = false;
     }
   #endif
@@ -71,6 +77,15 @@ void MarlinUI::tft_idle() {
     tft.queue.reset();
 
     tft.canvas(0, 0, TFT_WIDTH, TFT_HEIGHT);
+    #ifdef GHOST5_MENU
+      tft.set_background(COLOR_BACKGROUND);
+      tft.add_image(206, 51, imgGhostServiceCube, COLOR_MENU_VALUE, COLOR_BACKGROUND, COLOR_BACKGROUND);
+      tft.add_image(120, 132, imgGhostBootTitle, COLOR_MENU_TEXT, COLOR_BACKGROUND, COLOR_BACKGROUND);
+      tft_string.set("Marlin " SHORT_BUILD_VERSION);
+      tft.add_text(tft_string.center(480), 194, 0xBE5A, tft_string);
+      tft.add_bar(110, 251, 260, 7, COLOR_SELECTION_BG);
+      tft.add_bar(110, 251, 40, 7, COLOR_MENU_VALUE);
+    #else
     #if ENABLED(BOOT_MARLIN_LOGO_SMALL)
       #define BOOT_LOGO_W 195   // MarlinLogo195x59x16
       #define BOOT_LOGO_H  59
@@ -87,11 +102,24 @@ void MarlinUI::tft_idle() {
       tft.add_text(tft_string.center(TFT_WIDTH), SITE_URL_Y, COLOR_WEBSITE_URL, tft_string);
     #endif
 
+    #endif
     tft.queue.sync();
   }
 
   void MarlinUI::bootscreen_completion(const millis_t sofar) {
-    if ((BOOTSCREEN_TIMEOUT) > sofar) safe_delay((BOOTSCREEN_TIMEOUT) - sofar);
+    #ifdef GHOST5_MENU
+      const millis_t start = millis();
+      const millis_t remaining = sofar < BOOTSCREEN_TIMEOUT ? BOOTSCREEN_TIMEOUT - sofar : 0;
+      for (uint8_t i = 1; i <= 10; ++i) {
+        tft.fill(110 + 40 + (i - 1) * 22, 251, 22, 7, COLOR_MENU_VALUE);
+        tft.queue.sync();
+        const millis_t deadline = start + remaining * i / 10;
+        const millis_t now = millis();
+        if (PENDING(now, deadline)) safe_delay(deadline - now);
+      }
+    #else
+      if ((BOOTSCREEN_TIMEOUT) > sofar) safe_delay((BOOTSCREEN_TIMEOUT) - sofar);
+    #endif
     clear_lcd();
   }
 
@@ -273,7 +301,21 @@ void draw_lamp_status(uint16_t x, uint16_t y) {
       return !printingIsActive() && !printingIsPaused() && !card.isFileOpen();
     }
 
-    static void idle_header(const char *message) {
+    enum class View : uint8_t { Idle, Selected, Saving, Logging, Stopping, Paused, Printing };
+
+    static View status_view() {
+      if (card.flag.abort_sd_printing) return View::Stopping;
+      if (card.flag.logging) return View::Logging;
+      if (card.flag.saving) return View::Saving;
+      #if HAS_FAN
+        if (printingIsActive() || print_job_timer.isPaused()) return View::Printing;
+      #endif
+      // An open file alone (M23) doesn't mean a job has started.
+      if (card.isFileOpen()) return View::Selected;
+      return idle() ? View::Idle : View::Paused;
+    }
+
+    static void idle_header(const char *message, bool ready = true) {
       tft.canvas(0, 0, 480, 53);
       tft.set_background(COLOR_BACKGROUND);
       if (*message && strcmp(message, FTOP(GET_TEXT_F(WELCOME_MSG)))) {
@@ -284,16 +326,36 @@ void draw_lamp_status(uint16_t x, uint16_t y) {
           tft.add_text(434 - tft_string.width(), 11, COLOR_STATUS_MESSAGE, tft_string);
         }
         else {
+          tft_string.fit_width(472);
           tft.add_text(tft_string.center(480), 11, COLOR_STATUS_MESSAGE, tft_string);
           return;
         }
       }
       else {
         sprite(10, 14, imgGhostBrand, COLOR_MENU_TEXT);
-        sprite(305, 21, imgGhostDot, COLOR_MENU_VALUE);
-        sprite(318, 14, imgGhostReady, COLOR_MENU_VALUE);
+        if (ready) {
+          sprite(305, 21, imgGhostDot, COLOR_MENU_VALUE);
+          sprite(318, 14, imgGhostReady, COLOR_MENU_VALUE);
+        }
       }
       sprite(444, 14, imgGhostWifi, mks_wifi_connected() ? COLOR_MENU_VALUE : COLOR_CONTROL_DISABLED);
+    }
+
+    static void heater_values(int x, int y, int16_t current, int16_t target, uint16_t target_color) {
+      char number[7];
+      itoa(current, number, 10);
+      tft_string.set(number);
+      tft_string.add(LCD_STR_DEGREE);
+      tft.add_text(x, y, COLOR_MENU_TEXT, tft_string);
+      const int next = x + 8 + tft_string.width();
+      if (target > 0) {
+        itoa(target, number, 10);
+        tft_string.set("/ ");
+        tft_string.add(number);
+        tft_string.add(LCD_STR_DEGREE);
+        tft.add_text(next, y, target_color, tft_string);
+      }
+      else sprite(next, y + 5, imgGhostOff, 0xBE5A, COLOR_SELECTION_BG);
     }
 
     static void heater_card(bool bed, int16_t current, int16_t target) {
@@ -301,20 +363,7 @@ void draw_lamp_status(uint16_t x, uint16_t y) {
       rounded_panel(x, 53, 224, 96, COLOR_SELECTION_BG);
       sprite(19, 13, bed ? imgGhostBed : imgGhostTherm, COLOR_MENU_VALUE, COLOR_SELECTION_BG);
       sprite(48, 13, bed ? imgGhostPlate : imgGhostNozzle, COLOR_MENU_TEXT, COLOR_SELECTION_BG);
-      char number[7];
-      itoa(current, number, 10);
-      tft_string.set(number);
-      tft_string.add(LCD_STR_DEGREE);
-      tft.add_text(20, 46, COLOR_MENU_TEXT, tft_string);
-      const int next = 28 + tft_string.width();
-      if (target > 0) {
-        itoa(target, number, 10);
-        tft_string.set("/ ");
-        tft_string.add(number);
-        tft_string.add(LCD_STR_DEGREE);
-        tft.add_text(next, 46, COLOR_MENU_VALUE, tft_string);
-      }
-      else sprite(next, 51, imgGhostOff, 0xBE5A, COLOR_SELECTION_BG);
+      heater_values(20, 46, current, target, COLOR_MENU_VALUE);
       #ifdef GHOST5_CONTROLS
         touch.add_control(BUTTON, x, 53, 224, 96, (intptr_t)(bed ? edit_bed : edit_nozzle));
       #else
@@ -322,11 +371,11 @@ void draw_lamp_status(uint16_t x, uint16_t y) {
       #endif
     }
 
-    static void coordinate(int x, AxisEnum axis, const char *name, const char *value) {
-      tft.add_text(x, 9, COLOR_MENU_VALUE, name);
+    static void coordinate(int x, AxisEnum axis, const char *name, const char *value, int y = 9) {
+      tft.add_text(x, y, COLOR_MENU_VALUE, name);
       tft_string.set(axis_should_home(axis) ? "?" : value);
       tft_string.trim();
-      tft.add_text(x + 24, 9, COLOR_MENU_TEXT, tft_string);
+      tft.add_text(x + 24, y, COLOR_MENU_TEXT, tft_string);
     }
 
     static void shortcut(int x, MarlinImage icon, MarlinImage label, screenFunc_t action, bool primary = false) {
@@ -348,7 +397,7 @@ void draw_lamp_status(uint16_t x, uint16_t y) {
       coordinate(268, Z_AXIS, "Z", ftostr52sp(LOGICAL_Z_POSITION(current_position.z)));
       sprite(409, 7, imgGhostMove, COLOR_MENU_VALUE, COLOR_SELECTION_BG);
       touch.add_control(BUTTON, 12, 157, 456, 48, (intptr_t)+[]{
-        if (idle()) ui.goto_screen(ui.move_axis_screen);
+        if (idle()) ui.goto_screen(TERN(GHOST5_CONTROLS, movement, ui.move_axis_screen));
       });
       const bool mounted = card.isMounted();
       shortcut(12, imgGhostPrint, mounted ? imgGhostLabel0 : imgGhostNoMedia, mounted ? +[]{
@@ -357,108 +406,174 @@ void draw_lamp_status(uint16_t x, uint16_t y) {
       shortcut(167, imgGhostHeat, imgGhostLabel1, []{ ui.goto_screen(TERN(GHOST5_CONTROLS, heating, menu_temperature)); });
       shortcut(322, imgGhostGrid, imgGhostMenu, []{ ui.goto_screen(menu_main); });
     }
-  #if HAS_FAN && EITHER(SHOW_REMAINING_TIME, SET_PROGRESS_MANUALLY)
 
-    static bool job_visible() {
-      // M23 alone opens a file and makes IS_SD_PAUSED true before M24.
-      return !card.flag.saving && !card.flag.logging && !card.flag.abort_sd_printing
-          && (printingIsActive() || print_job_timer.isPaused());
+    static void file_dashboard(View view, const char *message) {
+      const char *state = view == View::Saving ? "Запись на SD"
+                        : view == View::Logging ? "Запись журнала"
+                        : view == View::Stopping ? "Остановка печати"
+                        : view == View::Paused ? "Печать на паузе" : "Файл выбран";
+      idle_header(message, false);
+      heater_card(false, thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0));
+      heater_card(true, thermalManager.wholeDegBed(), thermalManager.degTargetBed());
+      rounded_panel(12, 157, 456, 87, COLOR_SELECTION_BG);
+      sprite(16, 31, imgGhostListFile, COLOR_MENU_VALUE, COLOR_SELECTION_BG);
+      tft_string.set(state);
+      tft.add_text(56, 8, COLOR_MENU_VALUE, tft_string);
+      tft_string.set(card.isFileOpen() ? card.longest_filename() : "Ghost 5");
+      tft_string.fit_width(382);
+      tft.add_text(56, 46, COLOR_MENU_TEXT, tft_string);
+      control(12, 256, 456, 52, "Меню", MENU_SCREEN, (intptr_t)menu_main);
     }
 
-    static void job_button(int x, int w, MarlinImage label, screenFunc_t action, uint16_t bg, uint16_t fg) {
-      rounded_panel(x, 222, w, 86, bg);
-      sprite((w - Images[label].width) / 2, 31, label, fg, bg);
-      touch.add_control(BUTTON, x, 222, w, 86, (intptr_t)action);
+  #if HAS_FAN
+
+    static bool job_visible() {
+      return status_view() == View::Printing;
+    }
+
+    static void job_button(int x, MarlinImage icon, MarlinImage label, screenFunc_t action, uint16_t bg, uint16_t fg) {
+      rounded_panel(x, 250, 148, 60, bg);
+      const int offset = icon == noImage ? 0 : 30;
+      const int left = (148 - Images[label].width - offset) / 2;
+      if (offset) sprite(left, 18, icon, fg, bg);
+      sprite(left + offset, 18, label, fg, bg);
+      touch.add_control(BUTTON, x, 250, 148, 60, (intptr_t)action);
     }
 
     static void stop_dialog() {
       if (!job_visible()) { ui.return_to_status(); return; }
       if (ui.should_draw()) {
         touch.clear();
-        tft.canvas(0, 80, 480, 40);
+        back_button(ui.return_to_status);
+        tft.canvas(120, 0, 348, 52);
         tft.set_background(COLOR_BACKGROUND);
-        sprite(144, 8, imgGhostConfirmStop, COLOR_MENU_TEXT);
-        job_button(12, 224, imgGhostCancel, ui.return_to_status, COLOR_MENU_VALUE, COLOR_BACKGROUND);
-        job_button(244, 224, imgGhostStop, []{
+        tft_string.set("Управление печатью");
+        tft.add_text(348 - tft_string.width(), 11, COLOR_MENU_TEXT, tft_string);
+        tft.canvas(12, 57, 456, 178);
+        tft.set_background(COLOR_BACKGROUND);
+        sprite(216, 12, imgGhostListStop, COLOR_CONTROL_CANCEL);
+        sprite(132, 58, imgGhostConfirmStop, COLOR_MENU_TEXT);
+        tft_string.set(card.isFileOpen() ? card.longest_filename() : "Печать");
+        tft_string.fit_width(358);
+        tft.add_text(4, 102, 0xBE5A, tft_string, 362);
+        tft_string.set(ui8tostr3rj(_MIN(ui.get_progress_percent(), 100)));
+        tft_string.trim();
+        tft_string.add('%');
+        tft.add_text(452 - tft_string.width(), 102, 0xBE5A, tft_string);
+        control(12, 256, 224, 52, "Отмена", BUTTON, (intptr_t)ui.return_to_status);
+        control(244, 256, 224, 52, "Остановить", BUTTON, (intptr_t)+[]{
           if (job_visible()) ui.abort_print();
           else ui.return_to_status();
-        }, 0x4146, COLOR_CONTROL_CANCEL);
+        }, COLOR_CONTROL_CANCEL);
       }
       ui.refresh(LCDVIEW_CALL_NO_REDRAW);
     }
 
-    static void meter(int slot, MarlinImage label, TouchControlType type, int value, int target = 0, int heater = 0) {
-      const int x = 12 + slot * 116;
-      rounded_panel(x, 144, 108, 70, COLOR_SELECTION_BG);
-      sprite((108 - Images[label].width) / 2, 5, label, 0xBE5A, COLOR_SELECTION_BG);
-      char buf[16];
-      if (type == HEATER && target) snprintf(buf, sizeof(buf), "%d/%d", value, target);
-      else snprintf(buf, sizeof(buf), "%d", value);
-      tft_string.set(buf);
-      if (type != HEATER) tft_string.add('%');
-      else if (!target) tft_string.add(LCD_STR_DEGREE);
-      tft.add_text(tft_string.center(108), 31, COLOR_MENU_TEXT, tft_string);
+    static void job_header(const char *message, const bool paused) {
+      const char *filename = card.isFileOpen() ? card.longest_filename() : "";
+      const bool notice = *message && strcmp(message, filename) && strcmp(message, FTOP(GET_TEXT_F(WELCOME_MSG)))
+                       && strcmp(message, FTOP(GET_TEXT_F(MSG_PRINTING))) && strcmp(message, FTOP(GET_TEXT_F(MSG_PRINT_PAUSED)));
+      tft.canvas(0, 0, 480, 40);
+      tft.set_background(COLOR_BACKGROUND);
+      sprite(10, 8, paused ? imgGhostJobPause : imgGhostListFile, paused ? 0xFD8E : COLOR_MENU_VALUE);
+      if (notice)
+        tft_string.set(message);
+      else {
+        tft_string.set(paused ? "Пауза  " : "");
+        if (*filename) tft_string.add(filename);
+        else if (!paused) tft_string.set("Печать");
+      }
+      tft_string.fit_width(394);
+      tft.add_text(42, 4, notice ? COLOR_STATUS_MESSAGE : COLOR_MENU_TEXT, tft_string);
+      sprite(446, 8, imgGhostWifi, mks_wifi_connected() ? COLOR_MENU_VALUE : COLOR_CONTROL_DISABLED);
+      touch.add_control(MENU_SCREEN, 0, 0, 480, 39, (intptr_t)menu_main);
+    }
+
+    static void job_meter(int x, MarlinImage icon, MarlinImage label, TouchControlType type,
+                          int value, int target = 0, int heater = 0) {
+      const bool heat = type == HEATER;
+      rounded_panel(x, 40, 148, 70, COLOR_SELECTION_BG);
+      sprite(12, 9, icon, heat ? 0xFD8E : COLOR_MENU_VALUE, COLOR_SELECTION_BG);
+      sprite(42, 9, label, 0xBE5A, COLOR_SELECTION_BG);
+      if (heat)
+        heater_values(12, 35, value, target, 0xBE5A);
+      else {
+        tft_string.set(ui8tostr3rj(value));
+        tft_string.trim();
+        tft_string.add('%');
+        tft.add_text(12, 35, COLOR_MENU_TEXT, tft_string);
+      }
       #ifdef GHOST5_CONTROLS
-        static const screenFunc_t editors[] = { edit_nozzle, edit_bed, edit_speed, edit_fan };
-        touch.add_control(BUTTON, x, 144, 108, 70, (intptr_t)editors[slot]);
-        UNUSED(heater);
+        const screenFunc_t editor = !heat ? edit_fan : heater == H_BED ? edit_bed : edit_nozzle;
+        touch.add_control(BUTTON, x, 40, 148, 70, (intptr_t)editor);
       #else
-        touch.add_control(type, x, 144, 108, 70, heater);
+        touch.add_control(type, x, 40, 148, 70, heater);
       #endif
     }
 
-    static void job_time(int x, MarlinImage label, uint32_t seconds, bool known) {
-      sprite(x, 105, label, 0xBE5A);
-      char buf[14] = "--:--";
-      if (known) duration_t(seconds).toDigital(buf);
-      tft_string.set(buf);
-      tft.add_text(x + Images[label].width + 8, 102, COLOR_MENU_TEXT, tft_string, 124);
+    static void job_rate(int x, bool flow) {
+      rounded_panel(x, 160, 226, 46, COLOR_SELECTION_BG);
+      sprite(11, 11, flow ? imgGhostJobFlow : imgGhostJobSpeed, COLOR_MENU_VALUE, COLOR_SELECTION_BG);
+      sprite(41, 11, flow ? imgGhostFlow : imgGhostRate, 0xBE5A, COLOR_SELECTION_BG);
+      tft_string.set(i16tostr3rj(flow ? planner.flow_percentage[active_extruder] : feedrate_percentage));
+      tft_string.trim();
+      tft_string.add('%');
+      tft.add_text(214 - tft_string.width(), 8, COLOR_MENU_TEXT, tft_string);
+      #ifdef GHOST5_CONTROLS
+        touch.add_control(BUTTON, x, 160, 226, 46, (intptr_t)(flow ? edit_flow : edit_speed));
+      #else
+        touch.add_control(flow ? FLOWRATE : FEEDRATE, x, 160, 226, 46, flow ? active_extruder : 0);
+      #endif
+    }
+
+    static void job_progress() {
+      const uint8_t progress = _MIN(ui.get_progress_percent(), 100);
+      tft.canvas(10, 210, 460, 36);
+      tft.set_background(COLOR_BACKGROUND);
+      tft_string.set(ui8tostr3rj(progress));
+      tft_string.trim();
+      tft_string.add('%');
+      tft.add_text(0, 3, COLOR_MENU_VALUE, tft_string);
+      char elapsed[14];
+      duration_t(print_job_timer.duration()).toDigital(elapsed);
+      tft_string.set(elapsed);
+      const int time_x = 460 - tft_string.width();
+      sprite(time_x - 32, 6, imgGhostJobClock, 0xBE5A);
+      tft.add_text(time_x, 3, COLOR_MENU_TEXT, tft_string);
+      const int width = time_x - 32 - 12 - 72;
+      tft.add_bar(72, 14, width, 8, COLOR_SELECTION_BG);
+      if (progress) tft.add_bar(72, 14, width * progress / 100, 8, COLOR_MENU_VALUE);
     }
 
     static void print_dashboard(const char *message) {
       const bool paused = print_job_timer.isPaused();
-      const uint8_t progress = _MIN(ui.get_progress_percent(), 100);
-      const char *filename = card.isFileOpen() ? card.longest_filename() : "";
-      tft.canvas(0, 0, 480, 144);
-      tft.set_background(COLOR_BACKGROUND);
-      if (*message && strcmp(message, filename) && strcmp(message, FTOP(GET_TEXT_F(WELCOME_MSG)))) {
-        tft_string.set(message);
-        tft.add_text(tft_string.center(480), 7, COLOR_STATUS_MESSAGE, tft_string);
-      }
-      else {
-        sprite(10, 10, imgGhostBrand, COLOR_MENU_TEXT);
-        sprite(paused ? 374 : 328, 10, paused ? imgGhostPaused : imgGhostPrinting, COLOR_MENU_VALUE);
-        sprite(444, 10, imgGhostWifi, mks_wifi_connected() ? COLOR_MENU_VALUE : COLOR_CONTROL_DISABLED);
-      }
-      touch.add_control(MENU_SCREEN, 0, 0, 480, 44, (intptr_t)menu_main);
-      tft_string.set(*filename ? filename : (paused ? "Пауза" : "Печать"));
-      tft.add_text(12, 48, COLOR_MENU_TEXT, tft_string, 366);
-      tft_string.set(ui8tostr3rj(progress));
-      tft_string.trim();
-      tft_string.add('%');
-      tft.add_text(468 - tft_string.width(), 48, COLOR_MENU_VALUE, tft_string);
-      tft.add_bar(12, 87, 456, 8, COLOR_SELECTION_BG);
-      if (progress) tft.add_bar(12, 87, 456UL * progress / 100, 8, COLOR_MENU_VALUE);
-      job_time(12, imgGhostElapsed, print_job_timer.duration(), true);
-      const uint32_t remaining = ui.get_remaining_time();
-      job_time(248, imgGhostRemaining, remaining, remaining || progress == 100);
+      job_header(message, paused);
+      job_meter(10, imgGhostJobNozzle, imgGhostNozzle, HEATER, thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0), H_E0);
+      job_meter(166, imgGhostBed, imgGhostPlate, HEATER, thermalManager.wholeDegBed(), thermalManager.degTargetBed(), H_BED);
+      job_meter(322, imgGhostJobFan, imgGhostFan, FAN, (thermalManager.fan_speed[0] * 100U + 127) / 255);
 
-      meter(0, imgGhostNozzle, HEATER, thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0), H_E0);
-      meter(1, imgGhostPlate, HEATER, thermalManager.wholeDegBed(), thermalManager.degTargetBed(), H_BED);
-      meter(2, imgGhostRate, FEEDRATE, feedrate_percentage);
-      meter(3, imgGhostFan, FAN, (thermalManager.fan_speed[0] * 100U + 127) / 255);
-      job_button(12, 146, imgGhostTune, []{
+      rounded_panel(10, 117, 460, 36, 0x1946);
+      tft.add_bar(150, 8, 1, 20, 0x3A6B);
+      tft.add_bar(300, 8, 1, 20, 0x3A6B);
+      coordinate(18, X_AXIS, "X", ftostr4sign(LOGICAL_X_POSITION(current_position.x)), 3);
+      coordinate(168, Y_AXIS, "Y", ftostr4sign(LOGICAL_Y_POSITION(current_position.y)), 3);
+      coordinate(318, Z_AXIS, "Z", ftostr42_52(LOGICAL_Z_POSITION(current_position.z)), 3);
+      job_rate(10, false);
+      job_rate(244, true);
+      job_progress();
+
+      job_button(10, imgGhostJobTune, imgGhostTune, []{
         if (job_visible()) ui.goto_screen(menu_tune);
       }, COLOR_SELECTION_BG, COLOR_MENU_TEXT);
       if (paused)
-        job_button(167, 146, imgGhostResume, []{
+        job_button(166, noImage, imgGhostResume, []{
           if (job_visible() && print_job_timer.isPaused()) ui.resume_print();
         }, COLOR_MENU_VALUE, COLOR_BACKGROUND);
       else
-        job_button(167, 146, imgGhostPaused, []{
+        job_button(166, imgGhostJobPause, imgGhostPaused, []{
           if (job_visible() && printingIsActive() && !printingIsPaused()) ui.pause_print();
         }, COLOR_MENU_VALUE, COLOR_BACKGROUND);
-      job_button(322, 146, imgGhostStop, []{
+      job_button(322, imgGhostListStop, imgGhostStop, []{
         if (job_visible()) ui.goto_screen(stop_dialog);
       }, 0x4146, COLOR_CONTROL_CANCEL);
     }
@@ -472,20 +587,18 @@ void MarlinUI::draw_status_screen() {
   TERN_(TOUCH_SCREEN, touch.clear());
 
   #if ALL(HAS_UI_480x320, TOUCH_SCREEN, SDSUPPORT, HAS_HEATED_BED, HAS_HOTEND) && defined(MKS_WIFI)
-    enum class View : uint8_t { Classic, Idle, Printing };
-    static View previous;
-    View view = Ghost5::idle() ? View::Idle : View::Classic;
-    #if HAS_FAN && EITHER(SHOW_REMAINING_TIME, SET_PROGRESS_MANUALLY)
-      if (Ghost5::job_visible()) view = View::Printing;
-    #endif
+    using Ghost5::View;
+    static View previous = View::Idle;
+    const View view = Ghost5::status_view();
     if (previous != view) {
       clear_lcd();
       previous = view;
     }
     if (view == View::Idle) return Ghost5::dashboard(status_message);
-    #if HAS_FAN && EITHER(SHOW_REMAINING_TIME, SET_PROGRESS_MANUALLY)
+    #if HAS_FAN
       if (view == View::Printing) return Ghost5::print_dashboard(status_message);
     #endif
+    return Ghost5::file_dashboard(view, status_message);
   #endif
 
   // heaters and fan
@@ -624,6 +737,58 @@ void MarlinUI::draw_status_screen() {
   tft.add_text(tft_string.center(TFT_WIDTH), 0, COLOR_STATUS_MESSAGE, tft_string);
 }
 
+#ifdef GHOST5_MENU
+  namespace Ghost5 {
+    // The caller has already expanded the Marlin label in tft_string.
+    void numeric_editor(const char *value, const char *before, bool live,
+                        screenFunc_t minus, screenFunc_t plus, screenFunc_t apply) {
+      touch.clear();
+      draw_menu_navigation = false;
+      tft.canvas(120, 0, 348, 52);
+      tft.set_background(COLOR_BACKGROUND);
+      tft_string.trim();
+      tft_string.fit_width(344);
+      tft.add_text(348 - tft_string.width(), 11, COLOR_MENU_TEXT, tft_string);
+      if (!live) back_button(ui.goto_previous_screen);
+      control(12, 72, 92, 86, "-", minus ? BUTTON : DECREASE, minus ? (intptr_t)minus : edit_step);
+      control(376, 72, 92, 86, "+", plus ? BUTTON : INCREASE, plus ? (intptr_t)plus : edit_step);
+      tft.canvas(104, 72, 272, 86);
+      tft.set_background(COLOR_BACKGROUND);
+      tft_string.set(value);
+      tft_string.trim();
+      tft.add_text(tft_string.center(272), 7, COLOR_MENU_VALUE, tft_string);
+      tft_string.set("Было ");
+      while (*before == ' ') ++before;
+      tft_string.add(before);
+      tft.add_text(tft_string.center(272), 46, 0xBE5A, tft_string);
+
+      tft.canvas(12, 188, 74, 52);
+      tft.set_background(COLOR_BACKGROUND);
+      tft_string.set("Шаг");
+      tft.add_text(0, 11, 0xBE5A, tft_string);
+      const auto step = [](int x, const char *label, int n, screenFunc_t fn) {
+        control(x, 188, 122, 52, label, BUTTON, (intptr_t)fn, edit_step == n ? COLOR_MENU_VALUE : COLOR_SELECTION_BG);
+      };
+      step(86,  apply ? "1" : "x1", 1, []{ edit_step = 1; ui.refresh(); });
+      step(216, apply ? "5" : "x5", 5, []{ edit_step = 5; ui.refresh(); });
+      step(346, apply ? "10" : "x10", 10, []{ edit_step = 10; ui.refresh(); });
+      if (!live) control(12, 256, 224, 52, "Отмена", BACK);
+      control(live ? 12 : 244, 256, live ? 456 : 224, 52, live ? "Готово" : "Применить",
+              apply ? BUTTON : CLICK, (intptr_t)apply, COLOR_MENU_VALUE);
+    }
+  }
+
+  void MenuEditItemBase::draw_numeric_editor(strfunc_t format) {
+    ui.encoder_direction_normal();
+    // Marlin formatters reuse a scratch buffer. Preserve the first result.
+    char before[24];
+    snprintf(before, sizeof(before), "%s", format(initialEditValue));
+    const char *value = format(ui.encoderPosition + minEditValue);
+    tft_string.set(editLabel, itemIndex, itemStringC, itemStringF);
+    Ghost5::numeric_editor(value, before, liveEdit, nullptr, nullptr, nullptr);
+  }
+#endif
+
 // Low-level draw_edit_screen can be used to draw an edit screen from anyplace
 void MenuEditItemBase::draw_edit_screen(FSTR_P const fstr, const char * const value/*=nullptr*/) {
   ui.encoder_direction_normal();
@@ -694,6 +859,53 @@ void TFT::draw_edit_screen_buttons() {
 
 // The Select Screen presents a prompt and two "buttons"
 void MenuItem_confirm::draw_select_screen(FSTR_P const yes, FSTR_P const no, const bool yesno, FSTR_P const pref, const char * const string/*=nullptr*/, FSTR_P const suff/*=nullptr*/) {
+  #ifdef GHOST5_MENU
+    touch.clear();
+    draw_menu_navigation = false;
+    extern void confirm_settings_reset();
+    const bool reset = (yes && !strcmp(FTOP(yes), GET_TEXT(MSG_BUTTON_RESET))) || ui.currentScreen == confirm_settings_reset;
+    const bool stop = (yes && !strcmp(FTOP(yes), GET_TEXT(MSG_BUTTON_STOP)));
+    const bool print = (yes && !strcmp(FTOP(yes), GET_TEXT(MSG_BUTTON_PRINT)));
+    const bool danger = reset || stop;
+    tft.canvas(12, 0, 456, 240);
+    tft.set_background(COLOR_BACKGROUND);
+    tft_string.set(print ? "Печать с SD" : "Подтверждение");
+    tft.add_text(456 - tft_string.width(), 11, COLOR_MENU_TEXT, tft_string);
+    if (print) Ghost5::sprite(211, 59, imgGhostPrint, COLOR_MENU_VALUE);
+    if (danger) Ghost5::sprite(216, 64, imgGhostListStop, COLOR_CONTROL_CANCEL);
+    if (pref) tft_string.set(pref); else tft_string.set();
+    if (print) tft_string.set("Начать печать?");
+    else if (suff && !string) tft_string.add(suff);
+    tft_string.trim();
+    tft_string.fit_width(448);
+    tft.add_text(tft_string.center(456), 105, COLOR_MENU_TEXT, tft_string);
+    if (string) {
+      tft_string.set(string);
+      tft_string.trim();
+      if (print && tft_string.width() > 456) {
+        // Split after conversion to display glyphs, never in the middle of UTF-8.
+        char *line = tft_string.string();
+        int width = 0, split = 0;
+        while (line[split] && width + tft_string.glyph(line[split])->DWidth <= 446)
+          width += tft_string.glyph(line[split++])->DWidth;
+        const char saved = line[split];
+        line[split] = 0;
+        tft.add_text((456 - width) / 2, 149, 0xBE5A, line);
+        line[split] = saved;
+        tft.add_text(0, 189, 0xBE5A, line + split);
+      }
+      else tft.add_text(tft_string.center(456), 149, 0xBE5A, tft_string);
+      if (suff && !print) {
+        tft_string.set(suff);
+        tft.add_text(tft_string.center(456), 189, COLOR_MENU_TEXT, tft_string);
+      }
+    }
+    if (no) Ghost5::control(12, 256, yes ? 224 : 456, 52, reset ? "Отмена" : FTOP(no), CANCEL);
+    if (yes) Ghost5::control(no ? 244 : 12, 256, no ? 224 : 456, 52,
+      reset ? "Сбросить" : stop ? "Остановить" : print ? "Начать" : FTOP(yes),
+      CONFIRM, 0, danger ? COLOR_CONTROL_CANCEL : COLOR_MENU_VALUE);
+    return;
+  #endif
   uint16_t line = 1;
 
   if (!string) line++;
@@ -1039,7 +1251,7 @@ static void z_minus() { moveAxis(Z_AXIS, -1); }
 
   static void step_size() {
     motionAxisState.currentStepSize = motionAxisState.currentStepSize / 10.0;
-    if (motionAxisState.currentStepSize < 0.0015) motionAxisState.currentStepSize = 10.0;
+    if (motionAxisState.currentStepSize < 0.1f) motionAxisState.currentStepSize = 10.0;
     quick_feedback();
     drawCurStepValue();
   }
